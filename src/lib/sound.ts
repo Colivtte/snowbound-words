@@ -1,3 +1,5 @@
+import { setAmbienceMediaSession } from "./mediaSession";
+
 /**
  * Sound design: short UI cues and looping ambience, played through Web Audio so
  * loops are gapless and the ambience can duck under pronunciations.
@@ -149,9 +151,13 @@ export async function setAmbience(id: AmbienceId | null, volume = ambVolume) {
     fadeTo(old.gain, 0, 1.2);
     old.stop(1.3);
   }
-  if (!id) return;
+  if (!id) {
+    setAmbienceMediaSession(null);
+    return;
+  }
   const c = audio();
   if (!c || !master) return;
+  const label = AMBIENCE.find((a) => a.id === id)?.label ?? id;
   if (STREAMED_AMBIENCE.has(id)) {
     const track = getStreamTrack(id, c, master);
     if (track.stopTimer !== undefined) {
@@ -171,6 +177,7 @@ export async function setAmbience(id: AmbienceId | null, volume = ambVolume) {
         }, delaySeconds * 1000);
       },
     };
+    setAmbienceMediaSession(label);
     fadeTo(track.gain, level(), 2);
     return;
   }
@@ -187,6 +194,7 @@ export async function setAmbience(id: AmbienceId | null, volume = ambVolume) {
   src.connect(gain).connect(master);
   src.start(0, 0.06);
   amb = { id, gain, stop: (delaySeconds) => src.stop(c.currentTime + delaySeconds) };
+  setAmbienceMediaSession(label);
   fadeTo(gain, level(), 2);
 }
 

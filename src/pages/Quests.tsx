@@ -20,6 +20,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtlas } from "../atlas/context";
 import { stopAudio } from "../lib/audio";
+import { clearQuestMediaSession, setQuestMediaSession } from "../lib/mediaSession";
+import { prefetchAudioUrl, resolvePlayableAudioUrl, unlockAudioElement } from "../lib/oggAudio";
 import { go, openWord, type Route } from "../lib/router";
 import { duck } from "../lib/sound";
 import { loadQuest, loadQuestIndex } from "../quests/data";
@@ -354,6 +356,7 @@ function QuestReaderView({
   const rate = RATES[rateIdx];
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsWatchdogRef = useRef<number | null>(null);
   const playSeqRef = useRef(0);
   const pendingPlayRef = useRef<PendingPlay | null>(null);
   const isPlayingRef = useRef(isPlaying);
@@ -433,6 +436,10 @@ function QuestReaderView({
 
   const stopPlayback = useCallback(() => {
     playSeqRef.current++;
+    if (ttsWatchdogRef.current !== null) {
+      window.clearTimeout(ttsWatchdogRef.current);
+      ttsWatchdogRef.current = null;
+    }
     if (audioRef.current) {
       audioRef.current.onended = null;
       audioRef.current.onerror = null;
@@ -444,7 +451,13 @@ function QuestReaderView({
     setIsPlaying(false);
   }, []);
 
-  useEffect(() => () => stopPlayback(), [stopPlayback]);
+  useEffect(
+    () => () => {
+      stopPlayback();
+      clearQuestMediaSession();
+    },
+    [stopPlayback],
+  );
 
   // Update playback rate live
   useEffect(() => {
@@ -475,7 +488,8 @@ function QuestReaderView({
 
   const switchStep = useCallback(
     (idx: number, opts?: { autoPlay?: boolean; from?: "first" | "last" }) => {
-      const shouldAutoPlay = opts?.autoPlay ?? isPlayingRef.current;
+      const shouldAutoPlay = opts?.autoPlay ?? (isPlayingRef.current || continuousRef.current);
+      if (shouldAutoPlay) unlockAudioElement(getQuestAudio());
       stopPlayback();
       setPlayingLineId(null);
       setPeekedLines({});
@@ -495,6 +509,7 @@ function QuestReaderView({
     (targetQuestId: string, opts?: { autoPlay?: boolean; step?: number; from?: "first" | "last" }) => {
       const targetStep = opts?.step ?? 1;
       const shouldAutoPlay = opts?.autoPlay ?? (isPlayingRef.current || continuousRef.current);
+      if (shouldAutoPlay) unlockAudioElement(getQuestAudio());
       stopPlayback();
       setPlayingLineId(null);
       setPeekedLines({});
@@ -512,8 +527,21 @@ function QuestReaderView({
     [stopPlayback],
   );
 
+  // Keep latest state in refs so async audio.onended callbacks never read stale closures
+  const latestRef = useRef({
+    quest,
+    currentStep,
+    playableLines,
+    nextQuest,
+    switchStep,
+    switchQuest,
+  });
+  latestRef.current = { quest, currentStep, playableLines, nextQuest, switchStep, switchQuest };
+
   const playLine = useCallback(
     (line: QuestLine, autoContinue: boolean) => {
+      const audio = getQuestAudio();
+      unlockAudioElement(audio);
       stopAudio(); // stop any Word Atlas word audio
       stopPlayback();
 
@@ -527,32 +555,60 @@ function QuestReaderView({
       const el = document.getElementById(`line-${line.id}`);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
 
+      // Prefetch & decode the next line on Safari/iOS while current line plays
+      if (autoContinue) {
+        const curLines = latestRef.current.playableLines;
+        const curIdx = curLines.findIndex((x) => x.id === line.id);
+        const upcoming = curIdx >= 0 ? curLines[curIdx + 1] : undefined;
+        if (upcoming?.audioUrl) {
+          prefetchAudioUrl(upcoming.audioUrl);
+        } else if (latestRef.current.quest && latestRef.current.currentStep) {
+          const nextStep = latestRef.current.quest.steps.find(
+            (s) => s.index > latestRef.current.currentStep!.index && getPlayableLines(s, voicedOnlyRef.current).length > 0,
+          );
+          const firstNext = nextStep ? getPlayableLines(nextStep, voicedOnlyRef.current)[0] : undefined;
+          prefetchAudioUrl(firstNext?.audioUrl);
+        }
+      }
+
       const onFinish = () => {
         if (seq !== playSeqRef.current) return;
+        if (ttsWatchdogRef.current !== null) {
+          window.clearTimeout(ttsWatchdogRef.current);
+          ttsWatchdogRef.current = null;
+        }
         if (repeatOneRef.current) {
           playLine(line, continuousRef.current);
           return;
         }
         if (continuousRef.current) {
-          const idx = playableLines.findIndex((x) => x.id === line.id);
-          const next = idx >= 0 ? playableLines[idx + 1] : undefined;
+          const {
+            playableLines: curLines,
+            quest: curQuest,
+            currentStep: curStep,
+            nextQuest: curNextQuest,
+            switchStep: doSwitchStep,
+            switchQuest: doSwitchQuest,
+          } = latestRef.current;
+          const idx = curLines.findIndex((x) => x.id === line.id);
+          const next = idx >= 0 ? curLines[idx + 1] : undefined;
           if (next) {
             playLine(next, true);
             return;
           }
           // Reached end of current step: auto-advance to next playable step or next episode
-          if (autoAdvanceRef.current && quest && currentStep) {
-            const nextStep = quest.steps.find(
-              (s) => s.index > currentStep.index && getPlayableLines(s, voicedOnlyRef.current).length > 0,
+          if (autoAdvanceRef.current && curQuest && curStep) {
+            const nextStep = curQuest.steps.find(
+              (s) => s.index > curStep.index && getPlayableLines(s, voicedOnlyRef.current).length > 0,
             );
             if (nextStep) {
               toast(`自动进入步骤 ${nextStep.index} · ${nextStep.titleZh}`);
-              switchStep(nextStep.index, { autoPlay: true, from: "first" });
+              doSwitchStep(nextStep.index, { autoPlay: true, from: "first" });
               return;
             }
-            if (nextQuest) {
-              toast(`自动进入下一集 · ${nextQuest.titleZh}`);
-              switchQuest(nextQuest.id, { autoPlay: true, step: 1, from: "first" });
+            if (curNextQuest) {
+              toast(`自动进入下一集 · ${curNextQuest.titleZh}`);
+              doSwitchQuest(curNextQuest.id, { autoPlay: true, step: 1, from: "first" });
               return;
             }
             toast("本系列全部剧情已播放完毕");
@@ -564,8 +620,14 @@ function QuestReaderView({
 
       const speakFallback = () => {
         if (seq !== playSeqRef.current) return;
-        if (!("speechSynthesis" in window)) {
-          onFinish();
+        const synth = window.speechSynthesis;
+        if (!synth) {
+          if (continuousRef.current) {
+            ttsWatchdogRef.current = window.setTimeout(onFinish, 350);
+          } else {
+            duck(false);
+            setIsPlaying(false);
+          }
           return;
         }
         const u = new SpeechSynthesisUtterance(line.en);
@@ -574,40 +636,59 @@ function QuestReaderView({
         u.onend = () => onFinish();
         u.onerror = () => {
           if (seq !== playSeqRef.current) return;
-          duck(false);
-          setIsPlaying(false);
+          if (continuousRef.current) {
+            ttsWatchdogRef.current = window.setTimeout(onFinish, 350);
+          } else {
+            duck(false);
+            setIsPlaying(false);
+          }
         };
-        window.speechSynthesis.speak(u);
+        // Watchdog in case iOS Safari drops onend for an unvoiced TTS line
+        const maxMs = Math.max(4500, Math.round((line.en.length * 135) / Math.max(0.75, rateRef.current)));
+        ttsWatchdogRef.current = window.setTimeout(() => {
+          if (seq === playSeqRef.current) onFinish();
+        }, maxMs);
+        synth.speak(u);
       };
 
       if (line.audioUrl) {
-        const audio = getQuestAudio();
-        audio.onended = null;
-        audio.onerror = null;
-        audio.src = line.audioUrl;
-        audio.playbackRate = rateRef.current;
         audioRef.current = audio;
-        audio.onended = () => onFinish();
-        audio.onerror = () => {
-          if (seq !== playSeqRef.current) return;
-          audioRef.current = null;
-          speakFallback();
-        };
-        audio.play().catch((err: unknown) => {
-          if (seq !== playSeqRef.current) return;
-          audioRef.current = null;
-          if (err instanceof DOMException && err.name === "NotAllowedError") {
-            duck(false);
-            setIsPlaying(false);
-            return;
-          }
-          speakFallback();
-        });
+        void resolvePlayableAudioUrl(line.audioUrl)
+          .then((playableUrl) => {
+            if (seq !== playSeqRef.current) return;
+            audio.onended = null;
+            audio.onerror = null;
+            audio.src = playableUrl;
+            audio.playbackRate = rateRef.current;
+            audioRef.current = audio;
+            audio.onended = () => onFinish();
+            audio.onerror = () => {
+              if (seq !== playSeqRef.current) return;
+              audioRef.current = null;
+              speakFallback();
+            };
+            return audio.play().catch((err: unknown) => {
+              if (seq !== playSeqRef.current) return;
+              audioRef.current = null;
+              if (err instanceof DOMException && err.name === "NotAllowedError") {
+                duck(false);
+                setIsPlaying(false);
+                toast("请轻点播放按钮以继续收听");
+                return;
+              }
+              speakFallback();
+            });
+          })
+          .catch(() => {
+            if (seq !== playSeqRef.current) return;
+            audioRef.current = null;
+            speakFallback();
+          });
       } else {
         speakFallback();
       }
     },
-    [playableLines, quest, currentStep, nextQuest, stopPlayback, switchStep, switchQuest],
+    [stopPlayback],
   );
 
   // Execute pending auto-play once the target step or newly loaded episode is ready
@@ -615,7 +696,6 @@ function QuestReaderView({
     const pending = pendingPlayRef.current ?? pendingQuestPlay;
     if (!pending || !quest || quest.id !== pending.questId || !currentStep) return;
     if (pending.step > 0 && currentStep.index !== pending.step) {
-      // Handle jumping to the last step of a previous episode (step === -1) or out-of-range
       if (pending.step <= quest.steps.length) return;
     }
 
@@ -636,7 +716,7 @@ function QuestReaderView({
     if (fallbackStep && fallbackStep.index !== currentStep.index) {
       switchStep(fallbackStep.index, { autoPlay: true, from: pending.from });
     }
-  }, [quest, currentStep, playableLines, voicedOnly, playLine, switchStep]);
+  }, [quest, currentStep, stepIndex, playableLines, voicedOnly, playLine, switchStep]);
 
   const togglePlayPause = useCallback(() => {
     if (isPlaying) {
@@ -650,8 +730,10 @@ function QuestReaderView({
       return;
     }
 
-    // Resume paused audio if still on same line
+    // Resume paused audio if still on same line; always keep continuous mode active from dock play
     if (audioRef.current && playingLineId && audioRef.current.currentTime > 0 && !audioRef.current.ended) {
+      setContinuous(true);
+      continuousRef.current = true;
       duck(true);
       audioRef.current.playbackRate = rate;
       audioRef.current
@@ -726,6 +808,24 @@ function QuestReaderView({
     const idx = playableLines.findIndex((l) => l.id === playingLineId);
     return idx >= 0 ? idx + 1 : 0;
   }, [playableLines, playingLineId]);
+
+  // Sync iOS Dynamic Island & Lock Screen Now Playing widget with current quest voiceover
+  useEffect(() => {
+    if (!quest || !currentStep || !activeLine) return;
+    setQuestMediaSession({
+      title: `${activeLine.speakerZh || activeLine.speakerEn} · ${currentStep.titleZh}`,
+      artist: `${quest.titleZh} · 第 ${activeLinePos}/${playableLines.length} 句`,
+      playing: isPlaying,
+      onPlay: () => {
+        if (!isPlayingRef.current) togglePlayPause();
+      },
+      onPause: () => {
+        if (isPlayingRef.current) togglePlayPause();
+      },
+      onPrev: () => playNeighbor(-1),
+      onNext: () => playNeighbor(1),
+    });
+  }, [quest, currentStep, activeLine, activeLinePos, playableLines.length, isPlaying, togglePlayPause, playNeighbor]);
 
   if (error) {
     return (

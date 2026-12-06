@@ -1,5 +1,5 @@
-/* Word Atlas offline cache: app shell network-first, everything else cache-first. */
-const VERSION = "atlas-v1";
+/* Snowbound Words offline cache: app shell & brand icons network-first, media cache-first. */
+const VERSION = "snowbound-v4";
 const SHELL = `${VERSION}-shell`;
 const MEDIA = `${VERSION}-media`;
 
@@ -24,7 +24,11 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET" || req.headers.has("range")) return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  const isShell = req.mode === "navigate" || url.pathname.endsWith("/index.json");
+  const isShell =
+    req.mode === "navigate" ||
+    url.pathname.endsWith("/index.json") ||
+    url.pathname.endsWith("/manifest.webmanifest") ||
+    /\/(favicon\.svg|icon-512\.png|apple-touch-icon\.png)$/.test(url.pathname);
   if (isShell) {
     event.respondWith(
       fetch(req)

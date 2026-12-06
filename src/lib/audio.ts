@@ -1,12 +1,25 @@
+import { resolvePlayableAudioUrl, unlockAudioElement } from "./oggAudio";
 import { duck } from "./sound";
 
 let current: HTMLAudioElement | null = null;
 let token = 0;
 
+function getSharedWordAudio(): HTMLAudioElement {
+  if (!current) {
+    current = new Audio();
+    current.preload = "auto";
+  }
+  return current;
+}
+
 export function stopAudio() {
   token++;
-  current?.pause();
-  current = null;
+  if (current) {
+    current.onended = null;
+    current.onpause = null;
+    current.onerror = null;
+    current.pause();
+  }
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 }
 
@@ -24,19 +37,22 @@ async function speak(url: string | null | undefined, text: string, accent: "uk" 
   stopAudio();
   const mine = ++token;
   if (url) {
-    const a = new Audio(url);
-    a.playbackRate = rate;
-    current = a;
+    const a = getSharedWordAudio();
+    unlockAudioElement(a);
     try {
+      const playableUrl = await resolvePlayableAudioUrl(url);
+      if (mine !== token) return "stopped" as const;
+      a.src = playableUrl;
+      a.playbackRate = rate;
       await a.play();
       await new Promise<void>((r) => {
         a.onended = () => r();
         a.onpause = () => r();
+        a.onerror = () => r();
       });
       return "recorded" as const;
     } catch {
       if (mine !== token) return "stopped" as const;
-      current = null;
     }
   }
   if (!("speechSynthesis" in window)) return "unsupported" as const;
