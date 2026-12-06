@@ -588,6 +588,7 @@ code {
 .logo-text b {
   font: 700 21px/1 "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", serif;
   letter-spacing: 0.06em;
+  white-space: nowrap;
 }
 .logo-text small {
   font: italic 500 14px/1 var(--serif);
@@ -678,9 +679,9 @@ code {
   right: 0;
   bottom: 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-  background: color-mix(in oklab, var(--paper) 86%, transparent);
+  grid-template-columns: repeat(5, 1fr);
+  padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+  background: color-mix(in oklab, var(--paper) 88%, transparent);
   backdrop-filter: saturate(1.4) blur(18px);
   -webkit-backdrop-filter: saturate(1.4) blur(18px);
   border-top: 1px solid var(--line);
@@ -689,12 +690,17 @@ code {
   display: grid;
   justify-items: center;
   gap: 2px;
-  padding: 6px 0 4px;
-  font-size: 11px;
+  padding: 4px 0 3px;
+  font-size: 10.5px;
   font-weight: 600;
   color: var(--ink-3);
-  border-radius: 14px;
+  border-radius: 12px;
+  white-space: nowrap;
   transition: color 0.2s;
+}
+.tabbar a svg {
+  width: 20px;
+  height: 20px;
 }
 .tabbar a.is-on {
   color: var(--ink);
@@ -703,7 +709,7 @@ code {
   color: var(--terra);
 }
 .app:not(.is-focus) {
-  --tab: calc(64px + env(safe-area-inset-bottom));
+  --tab: calc(56px + env(safe-area-inset-bottom));
   padding-bottom: var(--tab);
 }
 
@@ -5003,9 +5009,27 @@ a:hover .mark-star {
 }
 
 @media (max-width: 640px) {
+  .topbar .logo-text small {
+    display: none;
+  }
+  .topbar .logo-text b {
+    font-size: 19px;
+  }
+  .topbar-tools {
+    gap: 4px;
+  }
   .q-dock {
     width: calc(100vw - 16px);
-    padding: 9px 11px;
+    bottom: calc(8px + var(--tab));
+    padding: 8px 10px;
+    gap: 7px;
+  }
+  .q-dock-play {
+    width: 34px;
+    height: 34px;
+  }
+  .q-dock-player {
+    padding-top: 6px;
   }
   .q-line-card {
     padding: 13px 14px;
