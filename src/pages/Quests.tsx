@@ -913,7 +913,7 @@ function renderHighlightedText(
           e.stopPropagation();
           openWord(m.id);
         }}
-        title="点击查看词光词卡"
+        title="点击查看雪笺词卡"
       >
         {text.slice(m.start, m.end)}
       </button>,
@@ -1025,7 +1025,7 @@ function QuestVocabSheet({
           </div>
         </div>
 
-        <p className="q-vocab-count">共筛选出 {items.length} 个词光词条（点击查看完整插画与剧情原声）</p>
+        <p className="q-vocab-count">共筛选出 {items.length} 个联动词条（点击查看完整插画与剧情原声）</p>
 
         <ul className="q-vocab-list">
           {items.slice(0, 200).map(({ ref, count }) => {

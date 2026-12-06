@@ -680,6 +680,9 @@ def compile_quest(
     all_speakers = []
     prefix = meta["linePrefix"]
 
+    zh_patch_path = ROOT / "scripts" / "quest" / "zh_fallback_patch.json"
+    zh_patch = json.loads(zh_patch_path.read_text(encoding="utf-8")) if zh_patch_path.exists() else {}
+
     for s_idx, (title_en, title_zh, en_idxs, zh_refs) in enumerate(step_defs, start=1):
         en_lines = collect_en(en_idxs)
         manual_list: list[str] | None = None
@@ -706,6 +709,8 @@ def compile_quest(
                 zh_text = manual_list[l_idx - 1]
             else:
                 zh_text = zh_hit["zh"] if zh_hit else ""
+            if not zh_text and line_id in zh_patch:
+                zh_text = zh_patch[line_id]
             if zh_text:
                 total_aligned += 1
             if sp_en and sp_en not in all_speakers:

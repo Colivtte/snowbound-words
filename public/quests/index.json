@@ -67,7 +67,7 @@
         "steps": 8,
         "lines": 182,
         "voiced": 154,
-        "alignedZh": 160,
+        "alignedZh": 167,
         "uniqueWords": 487
       }
     },
@@ -137,7 +137,7 @@
         "steps": 15,
         "lines": 407,
         "voiced": 354,
-        "alignedZh": 356,
+        "alignedZh": 378,
         "uniqueWords": 906
       }
     },
@@ -207,7 +207,7 @@
         "steps": 8,
         "lines": 253,
         "voiced": 198,
-        "alignedZh": 219,
+        "alignedZh": 227,
         "uniqueWords": 696
       }
     },
@@ -277,7 +277,7 @@
         "steps": 10,
         "lines": 211,
         "voiced": 184,
-        "alignedZh": 197,
+        "alignedZh": 198,
         "uniqueWords": 546
       }
     },
@@ -347,7 +347,7 @@
         "steps": 11,
         "lines": 272,
         "voiced": 225,
-        "alignedZh": 246,
+        "alignedZh": 248,
         "uniqueWords": 694
       }
     },
@@ -405,7 +405,7 @@
         "steps": 11,
         "lines": 287,
         "voiced": 217,
-        "alignedZh": 256,
+        "alignedZh": 260,
         "uniqueWords": 608
       }
     },
@@ -475,7 +475,7 @@
         "steps": 12,
         "lines": 324,
         "voiced": 272,
-        "alignedZh": 297,
+        "alignedZh": 298,
         "uniqueWords": 693
       }
     },
