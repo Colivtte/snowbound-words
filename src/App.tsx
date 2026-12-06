@@ -124,10 +124,15 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
     return () => window.removeEventListener("keydown", on);
   }, [focus]);
 
+  const routeScrollKey =
+    route.page === "quests" ? `quests:${route.id ?? ""}:${route.line ?? ""}` : route.page;
+
   useEffect(() => {
     setInstallOpen(false);
-    if (!word) window.scrollTo({ top: 0 });
-  }, [route.page]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!word && !(route.page === "quests" && route.line)) {
+      window.scrollTo(0, 0);
+    }
+  }, [routeScrollKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isSnezhnaya = theme === "snezhnaya";
   const dark = isSnezhnaya || theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);

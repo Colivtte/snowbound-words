@@ -408,9 +408,14 @@ function QuestReaderView({
     setPlayingLineId(null);
     setPeekedLines({});
     setStepIndex(initialStep ?? 1);
+    if (!focusLineId) window.scrollTo(0, 0);
     loadQuest(questId).then(
       (data) => {
-        if (live) setQuest(data);
+        if (!live) return;
+        setQuest(data);
+        if (!focusLineId) {
+          requestAnimationFrame(() => window.scrollTo(0, 0));
+        }
       },
       (e: Error) => {
         if (live) setError(e.message);
@@ -481,11 +486,15 @@ function QuestReaderView({
     }
   }, [rate]);
 
-  // Keep the active step tab centered in the horizontal step strip
+  // Keep the active step tab centered horizontally inside the step strip without vertically scrolling the page
   useEffect(() => {
-    const tab = document.querySelector<HTMLElement>(`.q-step-tab[data-step="${stepIndex}"]`);
-    tab?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
-  }, [stepIndex, questId]);
+    const strip = document.querySelector<HTMLElement>(".q-steps-strip");
+    const tab = strip?.querySelector<HTMLElement>(`.q-step-tab[data-step="${stepIndex}"]`);
+    if (strip && tab) {
+      const targetLeft = tab.offsetLeft - (strip.clientWidth - tab.clientWidth) / 2;
+      strip.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
+    }
+  }, [stepIndex, questId, quest]);
 
   // Scroll to focused line from search / EntryView deep link
   useEffect(() => {
