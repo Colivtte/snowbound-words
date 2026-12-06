@@ -1,0 +1,1068 @@
+import {
+  ArrowLeft,
+  BookMarked,
+  Bookmark,
+  BookmarkCheck,
+  ExternalLink,
+  Headphones,
+  List,
+  Pause,
+  Play,
+  PlayCircle,
+  Repeat1,
+  Search,
+  SkipBack,
+  SkipForward,
+  Sparkles,
+  Volume2,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAtlas } from "../atlas/context";
+import { stopAudio } from "../lib/audio";
+import { go, openWord, type Route } from "../lib/router";
+import { duck } from "../lib/sound";
+import { loadQuest, loadQuestIndex } from "../quests/data";
+import type { QuestData, QuestIndex, QuestLine, QuestStep, QuestWordMatch } from "../quests/types";
+import { buildSession } from "../store/session";
+import { isMastered } from "../store/srs";
+import { store, toggleBookmark, useStore } from "../store/store";
+import { Sheet } from "../ui/Sheet";
+import { toast } from "../ui/Toast";
+
+type DisplayMode = "bilingual" | "en" | "zh";
+const RATES = [0.75, 1, 1.25, 1.5] as const;
+const CEFR_FILTERS = [
+  { label: "全部", min: 0 },
+  { label: "B1+", min: 2 },
+  { label: "B2+", min: 3 },
+  { label: "C1+", min: 4 },
+  { label: "关闭", min: 99 },
+] as const;
+
+export function QuestsPage({ route }: { route: Extract<Route, { page: "quests" }> }) {
+  const [index, setIndex] = useState<QuestIndex | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadQuestIndex().then(setIndex, (e: Error) => setError(e.message));
+  }, []);
+
+  if (error) {
+    return (
+      <div className="q-page">
+        <div className="q-empty">
+          <p>{error}</p>
+        </div>
+      </div>
+    );
+  }
+  if (!index) {
+    return (
+      <div className="q-page q-loading">
+        <span className="spinner" />
+      </div>
+    );
+  }
+
+  if (route.id) {
+    return <QuestReaderView questId={route.id} initialStep={route.step} focusLineId={route.line} />;
+  }
+
+  return <QuestListView index={index} />;
+}
+
+/* ---------- Quest Directory + Dialogue Search ---------- */
+
+function QuestListView({ index }: { index: QuestIndex }) {
+  const [query, setQuery] = useState("");
+  const [actFilter, setActFilter] = useState<"all" | "act5" | "act6">("all");
+  const [loadedQuests, setLoadedQuests] = useState<QuestData[]>([]);
+
+  // Preload all quests so instant full-text dialogue search spans every chapter
+  useEffect(() => {
+    let live = true;
+    Promise.all(index.quests.map((q) => loadQuest(q.id).catch(() => null))).then((list) => {
+      if (live) setLoadedQuests(list.filter((x): x is QuestData => !!x));
+    });
+    return () => {
+      live = false;
+    };
+  }, [index]);
+
+  const trimmed = query.trim().toLowerCase();
+
+  const matchedLines = useMemo(() => {
+    if (!trimmed || !loadedQuests.length) return [];
+    const hits: { quest: QuestData; step: QuestStep; line: QuestLine }[] = [];
+    for (const quest of loadedQuests) {
+      for (const step of quest.steps) {
+        for (const line of step.lines) {
+          if (
+            line.en.toLowerCase().includes(trimmed) ||
+            line.zh.toLowerCase().includes(trimmed) ||
+            line.speakerEn.toLowerCase().includes(trimmed) ||
+            line.speakerZh.toLowerCase().includes(trimmed)
+          ) {
+            hits.push({ quest, step, line });
+            if (hits.length >= 40) return hits;
+          }
+        }
+      }
+    }
+    return hits;
+  }, [trimmed, loadedQuests]);
+
+  const filteredQuests = useMemo(() => {
+    const byAct =
+      actFilter === "all" ? index.quests : index.quests.filter((q) => q.act === actFilter);
+    if (!trimmed) return byAct;
+    return byAct.filter(
+      (q) =>
+        q.titleZh.toLowerCase().includes(trimmed) ||
+        q.titleEn.toLowerCase().includes(trimmed) ||
+        q.chapterZh.toLowerCase().includes(trimmed) ||
+        q.descriptionZh.toLowerCase().includes(trimmed) ||
+        q.characters.some((c) => c.en.toLowerCase().includes(trimmed) || c.zh.toLowerCase().includes(trimmed)),
+    );
+  }, [index.quests, trimmed, actFilter]);
+
+  const act5Count = useMemo(() => index.quests.filter((q) => q.act === "act5").length, [index.quests]);
+  const act6Count = useMemo(() => index.quests.filter((q) => q.act === "act6").length, [index.quests]);
+
+  return (
+    <div className="q-page">
+      <header className="q-hero">
+        <p className="eyebrow">原语剧情 · 让每个单词都有来处</p>
+        <h1 className="display">任务剧情与原声精听</h1>
+        <p className="q-sub">
+          在真实的《原神》双语剧情台词与官方英文配音中沉浸学习；点击台词中任意高亮词即可查释义、看插画并加入 FSRS 间隔复习。
+        </p>
+
+        <div className="q-search">
+          <Search size={18} />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索任务、角色名或任意中英文台词（如 Esoptron / 圣土化 / retribution）..."
+            aria-label="搜索任务或台词"
+          />
+          {query && (
+            <button className="icon-btn" onClick={() => setQuery("")} aria-label="清空搜索">
+              <X size={16} />
+            </button>
+          )}
+        </div>
+      </header>
+
+      {trimmed && matchedLines.length > 0 && (
+        <section className="q-hits">
+          <div className="q-section-head">
+            <h2 className="eyebrow">命中的剧情台词（前 {matchedLines.length} 条）</h2>
+          </div>
+          <ul className="q-hit-list">
+            {matchedLines.map(({ quest, step, line }) => (
+              <li key={line.id}>
+                <button
+                  className="q-hit-card"
+                  onClick={() =>
+                    go({ page: "quests", id: quest.id, step: step.index, line: line.id })
+                  }
+                >
+                  <div className="q-hit-meta">
+                    <span className="chip chip-ochre">{quest.titleZh}</span>
+                    <span className="chip">{step.titleZh}</span>
+                    {line.speakerZh && (
+                      <span className="q-hit-speaker">
+                        {line.speakerEn} · {line.speakerZh}
+                      </span>
+                    )}
+                    {line.audioUrl && (
+                      <span className="q-voiced-dot" title="含原声配音">
+                        <Volume2 size={13} />
+                      </span>
+                    )}
+                  </div>
+                  <p className="q-hit-en" lang="en">
+                    {line.en}
+                  </p>
+                  {line.zh && <p className="q-hit-zh">{line.zh}</p>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="q-list">
+        <div className="q-section-head">
+          <h2 className="eyebrow">任务目录 · {filteredQuests.length} 个任务</h2>
+          <div className="q-filter-group" role="tablist" aria-label="按幕次筛选">
+            <button
+              className={`q-pill ${actFilter === "all" ? "is-on" : ""}`}
+              onClick={() => setActFilter("all")}
+            >
+              全部 ({index.quests.length})
+            </button>
+            {act5Count > 0 && (
+              <button
+                className={`q-pill ${actFilter === "act5" ? "is-on" : ""}`}
+                onClick={() => setActFilter("act5")}
+              >
+                第五幕 · 坏灭肇始之时 ({act5Count})
+              </button>
+            )}
+            {act6Count > 0 && (
+              <button
+                className={`q-pill ${actFilter === "act6" ? "is-on" : ""}`}
+                onClick={() => setActFilter("act6")}
+              >
+                第六幕 · 寄自彼岸的昨日 ({act6Count})
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="q-grid">
+          {filteredQuests.map((q) => (
+            <article
+              key={q.id}
+              className="q-card"
+              onClick={() => go({ page: "quests", id: q.id, step: 1 })}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  go({ page: "quests", id: q.id, step: 1 });
+                }
+              }}
+            >
+              <div className="q-card-top">
+                <span className="chip chip-ochre">{q.categoryLabel}</span>
+                <span className="chip">v{q.version}</span>
+                <span className="q-card-region">{q.region}</span>
+              </div>
+              <h3 className="q-card-title">{q.titleZh}</h3>
+              <p className="q-card-en" lang="en">
+                {q.titleEn} · {q.chapterEn}
+              </p>
+              <p className="q-card-desc">{q.descriptionZh}</p>
+
+              <div className="q-card-chars">
+                {q.characters.slice(0, 8).map((c) => (
+                  <span key={c.en} className="q-char-tag">
+                    {c.zh}
+                  </span>
+                ))}
+                {q.characters.length > 8 && <span className="q-char-tag">+{q.characters.length - 8}</span>}
+              </div>
+
+              <footer className="q-card-foot">
+                <div className="q-card-metrics">
+                  <span>
+                    <Headphones size={14} /> {q.stats.voiced} 句原声
+                  </span>
+                  <span>
+                    <BookMarked size={14} /> {q.stats.uniqueWords} 个联动词
+                  </span>
+                  <span>{q.stats.steps} 个步骤</span>
+                </div>
+                <span className="btn btn-primary q-card-cta">
+                  进入精听 <Play size={15} />
+                </span>
+              </footer>
+            </article>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/* ---------- Quest Reader + Audio Player + Vocab Drawer ---------- */
+
+function QuestReaderView({
+  questId,
+  initialStep,
+  focusLineId,
+}: {
+  questId: string;
+  initialStep?: number;
+  focusLineId?: string;
+}) {
+  const atlas = useAtlas();
+  const cards = useStore((s) => s.progress.cards);
+  const bookmarks = useStore((s) => s.progress.bookmarks);
+
+  const [quest, setQuest] = useState<QuestData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [stepIndex, setStepIndex] = useState<number>(initialStep ?? 1);
+  const [displayMode, setDisplayMode] = useState<DisplayMode>("bilingual");
+  const [minCefr, setMinCefr] = useState<number>(2); // default B1+
+  const [voicedOnly, setVoicedOnly] = useState<boolean>(false);
+  const [peekedLines, setPeekedLines] = useState<Record<string, boolean>>({});
+  const [stepSheetOpen, setStepSheetOpen] = useState(false);
+  const [vocabSheetOpen, setVocabSheetOpen] = useState(false);
+
+  // Audio playback state
+  const [playingLineId, setPlayingLineId] = useState<string | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [continuous, setContinuous] = useState(false);
+  const [repeatOne, setRepeatOne] = useState(false);
+  const [rateIdx, setRateIdx] = useState(1); // 1.0x
+  const rate = RATES[rateIdx];
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const continuousRef = useRef(continuous);
+  const repeatOneRef = useRef(repeatOne);
+  const rateRef = useRef(rate);
+  continuousRef.current = continuous;
+  repeatOneRef.current = repeatOne;
+  rateRef.current = rate;
+
+  useEffect(() => {
+    loadQuest(questId).then(setQuest, (e: Error) => setError(e.message));
+  }, [questId]);
+
+  useEffect(() => {
+    if (initialStep && initialStep !== stepIndex) {
+      setStepIndex(initialStep);
+    }
+  }, [initialStep]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const currentStep = useMemo(() => {
+    if (!quest) return null;
+    return quest.steps.find((s) => s.index === stepIndex) ?? quest.steps[0] ?? null;
+  }, [quest, stepIndex]);
+
+  const visibleLines = useMemo(() => {
+    if (!currentStep) return [];
+    return voicedOnly ? currentStep.lines.filter((l) => !!l.audioUrl) : currentStep.lines;
+  }, [currentStep, voicedOnly]);
+
+  const playableLines = useMemo(() => {
+    if (!currentStep) return [];
+    return currentStep.lines.filter((l) => l.kind === "dialogue" && (l.audioUrl || l.en));
+  }, [currentStep]);
+
+  const stopPlayback = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    duck(false);
+    setIsPlaying(false);
+  }, []);
+
+  useEffect(() => () => stopPlayback(), [stopPlayback]);
+
+  // Update playback rate live
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = rate;
+    }
+  }, [rate]);
+
+  // Scroll to focused line from search / EntryView deep link
+  useEffect(() => {
+    if (!focusLineId || !quest) return;
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`line-${focusLineId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("is-flash");
+        window.setTimeout(() => el.classList.remove("is-flash"), 2000);
+      }
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [focusLineId, quest, stepIndex]);
+
+  const playLine = useCallback(
+    (line: QuestLine, autoContinue: boolean) => {
+      stopAudio(); // stop any Word Atlas word audio
+      stopPlayback();
+
+      setPlayingLineId(line.id);
+      setContinuous(autoContinue);
+      continuousRef.current = autoContinue;
+      setIsPlaying(true);
+      duck(true);
+
+      const el = document.getElementById(`line-${line.id}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+
+      const onFinish = () => {
+        if (repeatOneRef.current) {
+          playLine(line, continuousRef.current);
+          return;
+        }
+        if (continuousRef.current) {
+          const idx = playableLines.findIndex((x) => x.id === line.id);
+          const next = idx >= 0 ? playableLines[idx + 1] : undefined;
+          if (next) {
+            playLine(next, true);
+            return;
+          }
+        }
+        duck(false);
+        setIsPlaying(false);
+      };
+
+      const speakFallback = () => {
+        if (!("speechSynthesis" in window)) {
+          onFinish();
+          return;
+        }
+        const u = new SpeechSynthesisUtterance(line.en);
+        u.lang = "en-US";
+        u.rate = rateRef.current;
+        u.onend = () => onFinish();
+        u.onerror = () => {
+          duck(false);
+          setIsPlaying(false);
+        };
+        window.speechSynthesis.speak(u);
+      };
+
+      if (line.audioUrl) {
+        const audio = new Audio(line.audioUrl);
+        audio.playbackRate = rateRef.current;
+        audioRef.current = audio;
+        audio.onended = () => onFinish();
+        audio.onerror = () => {
+          audioRef.current = null;
+          speakFallback();
+        };
+        audio.play().catch(() => {
+          audioRef.current = null;
+          speakFallback();
+        });
+      } else {
+        speakFallback();
+      }
+    },
+    [playableLines, stopPlayback],
+  );
+
+  const togglePlayPause = useCallback(() => {
+    if (isPlaying) {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      } else if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+      duck(false);
+      setIsPlaying(false);
+      return;
+    }
+
+    // Resume paused audio if still on same line
+    if (audioRef.current && playingLineId && audioRef.current.currentTime > 0 && !audioRef.current.ended) {
+      duck(true);
+      audioRef.current.playbackRate = rate;
+      audioRef.current
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => {
+          const cur = playableLines.find((l) => l.id === playingLineId) ?? playableLines[0];
+          if (cur) playLine(cur, true);
+        });
+      return;
+    }
+
+    const startLine = playableLines.find((l) => l.id === playingLineId) ?? playableLines[0];
+    if (startLine) playLine(startLine, true);
+  }, [isPlaying, playingLineId, playableLines, playLine, rate]);
+
+  const playNeighbor = useCallback(
+    (delta: number) => {
+      if (!playableLines.length) return;
+      const idx = playableLines.findIndex((l) => l.id === playingLineId);
+      const nextIdx = idx === -1 ? 0 : Math.max(0, Math.min(playableLines.length - 1, idx + delta));
+      const target = playableLines[nextIdx];
+      if (target) playLine(target, true);
+    },
+    [playableLines, playingLineId, playLine],
+  );
+
+  const switchStep = (idx: number) => {
+    stopPlayback();
+    setPlayingLineId(null);
+    setPeekedLines({});
+    setStepIndex(idx);
+    go({ page: "quests", id: questId, step: idx }, null, true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  // Unique matched words in current step
+  const stepVocabIds = useMemo(() => {
+    if (!currentStep) return [];
+    const seen = new Map<string, number>();
+    for (const l of currentStep.lines) {
+      for (const w of l.words) {
+        seen.set(w.id, (seen.get(w.id) ?? 0) + 1);
+      }
+    }
+    return [...seen.entries()].map(([id, count]) => ({ id, count }));
+  }, [currentStep]);
+
+  const activeLine = useMemo(
+    () => playableLines.find((l) => l.id === playingLineId) ?? null,
+    [playableLines, playingLineId],
+  );
+  const activeLinePos = useMemo(() => {
+    if (!playingLineId) return 0;
+    const idx = playableLines.findIndex((l) => l.id === playingLineId);
+    return idx >= 0 ? idx + 1 : 0;
+  }, [playableLines, playingLineId]);
+
+  if (error) {
+    return (
+      <div className="q-page">
+        <div className="q-empty">
+          <p>{error}</p>
+          <button className="btn btn-primary" onClick={() => go({ page: "quests" })}>
+            返回任务目录
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (!quest || !currentStep) {
+    return (
+      <div className="q-page q-loading">
+        <span className="spinner" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="q-reader">
+      {/* Top sticky reader header */}
+      <header className="q-reader-head">
+        <div className="q-reader-head-row">
+          <button
+            className="btn btn-ghost q-back-btn"
+            onClick={() => {
+              stopPlayback();
+              go({ page: "quests" });
+            }}
+          >
+            <ArrowLeft size={16} /> 任务目录
+          </button>
+
+          <div className="q-reader-title">
+            <h1>{quest.titleZh}</h1>
+            <p lang="en">
+              {quest.titleEn} · v{quest.version} · {quest.chapterZh}
+            </p>
+          </div>
+
+          <a className="icon-btn" href={quest.sourceUrl} target="_blank" rel="noreferrer" title="查看 Fandom Wiki 原文">
+            <ExternalLink size={17} />
+          </a>
+        </div>
+
+        {/* Highlight level & voiced filter bar */}
+        <div className="q-reader-toolbar">
+          <div className="q-filter-group" role="group" aria-label="词汇高亮等级">
+            <span className="q-filter-label">
+              <Sparkles size={13} /> 词库高亮
+            </span>
+            {CEFR_FILTERS.map((f) => (
+              <button
+                key={f.label}
+                className={`q-pill ${minCefr === f.min ? "is-on" : ""}`}
+                onClick={() => setMinCefr(f.min)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            className={`q-pill ${voicedOnly ? "is-on" : ""}`}
+            onClick={() => setVoicedOnly((v) => !v)}
+            aria-pressed={voicedOnly}
+          >
+            <Volume2 size={13} /> 仅看有配音
+          </button>
+        </div>
+
+        {/* Horizontal step tabs */}
+        <div className="q-steps-strip" role="tablist" aria-label="剧情步骤">
+          {quest.steps.map((s) => (
+            <button
+              key={s.index}
+              role="tab"
+              aria-selected={s.index === currentStep.index}
+              className={`q-step-tab ${s.index === currentStep.index ? "is-on" : ""}`}
+              onClick={() => switchStep(s.index)}
+            >
+              <em>{s.index}</em>
+              <span>{s.titleZh}</span>
+            </button>
+          ))}
+        </div>
+      </header>
+
+      {/* Current step banner */}
+      <div className="q-step-banner">
+        <div>
+          <p className="eyebrow">
+            步骤 {currentStep.index} / {quest.steps.length} · {currentStep.voicedCount} 句原声配音
+          </p>
+          <h2>{currentStep.titleZh}</h2>
+          <p className="q-step-banner-en" lang="en">
+            {currentStep.titleEn}
+          </p>
+        </div>
+        <button
+          className="btn btn-primary"
+          onClick={() => {
+            const first = playableLines[0];
+            if (first) playLine(first, true);
+          }}
+        >
+          <Play size={16} /> 连播本节
+        </button>
+      </div>
+
+      {/* Dialogue lines stream */}
+      <ol className="q-dialogue">
+        {visibleLines.map((line) => {
+          const active = playingLineId === line.id;
+          const activeNow = active && isPlaying;
+          const showZh = displayMode !== "en" || !!peekedLines[line.id];
+          const showEn = displayMode !== "zh";
+
+          if (line.kind === "stage" || line.kind === "narration") {
+            return (
+              <li key={line.id} id={`line-${line.id}`} className={`q-stage-item q-kind-${line.kind}`}>
+                {showEn && (
+                  <p className="q-stage-en" lang="en">
+                    {renderHighlightedText(line.en, line.words, minCefr, cards, bookmarks)}
+                  </p>
+                )}
+                {showZh && line.zh && <p className="q-stage-zh">{line.zh}</p>}
+              </li>
+            );
+          }
+
+          if (line.kind === "choice") {
+            return (
+              <li key={line.id} id={`line-${line.id}`} className="q-choice-item">
+                <span className="q-choice-badge">◇ 旅行者选项</span>
+                {showEn && (
+                  <p className="q-line-en" lang="en">
+                    {renderHighlightedText(line.en, line.words, minCefr, cards, bookmarks)}
+                  </p>
+                )}
+                {showZh && line.zh && <p className="q-line-zh">{line.zh}</p>}
+              </li>
+            );
+          }
+
+          return (
+            <li
+              key={line.id}
+              id={`line-${line.id}`}
+              className={`q-line-card ${active ? "is-active" : ""} ${activeNow ? "is-playing" : ""}`}
+            >
+              <div className="q-line-head">
+                <div className="q-speaker">
+                  <b lang="en">{line.speakerEn}</b>
+                  {line.speakerZh && line.speakerZh !== line.speakerEn && <span>({line.speakerZh})</span>}
+                </div>
+                <div className="q-line-actions">
+                  <button
+                    className="q-mini-btn"
+                    onClick={() => playLine(line, true)}
+                    title="从这一句开始连续播放"
+                  >
+                    <PlayCircle size={14} /> 从此播放
+                  </button>
+                  <button
+                    className={`q-play-btn ${activeNow ? "is-on" : ""}`}
+                    onClick={() => {
+                      if (activeNow) {
+                        stopPlayback();
+                      } else {
+                        playLine(line, false);
+                      }
+                    }}
+                    aria-label={activeNow ? "暂停" : "播放本句"}
+                    title={line.audioUrl ? "播放角色原声" : "使用系统语音朗读"}
+                  >
+                    {activeNow ? <Pause size={15} /> : <Volume2 size={15} />}
+                  </button>
+                </div>
+              </div>
+
+              {showEn && (
+                <p className="q-line-en" lang="en">
+                  {renderHighlightedText(line.en, line.words, minCefr, cards, bookmarks)}
+                </p>
+              )}
+
+              {showZh ? (
+                line.zh && <p className="q-line-zh">{line.zh}</p>
+              ) : (
+                line.zh && (
+                  <button
+                    className="q-peek-btn"
+                    onClick={() => setPeekedLines((p) => ({ ...p, [line.id]: true }))}
+                  >
+                    点按查看中文翻译
+                  </button>
+                )
+              )}
+            </li>
+          );
+        })}
+      </ol>
+
+      {/* Step prev / next footer */}
+      <div className="q-step-nav-foot">
+        <button
+          className="btn btn-ghost"
+          disabled={currentStep.index <= 1}
+          onClick={() => switchStep(currentStep.index - 1)}
+        >
+          ← 上一步骤
+        </button>
+        <span className="q-step-nav-info">
+          步骤 {currentStep.index} / {quest.steps.length}
+        </span>
+        <button
+          className="btn btn-primary"
+          disabled={currentStep.index >= quest.steps.length}
+          onClick={() => switchStep(currentStep.index + 1)}
+        >
+          下一步骤 →
+        </button>
+      </div>
+
+      {/* Floating bottom dock (bilingual toggle + step/vocab buttons + continuous audio bar) */}
+      <div className="q-dock" role="region" aria-label="精听控制栏">
+        <div className="q-dock-top">
+          <div className="q-mode-switch" role="group" aria-label="语言显示模式">
+            {(
+              [
+                ["en", "EN"],
+                ["zh", "中"],
+                ["bilingual", "双语"],
+              ] as const
+            ).map(([m, label]) => (
+              <button
+                key={m}
+                className={displayMode === m ? "is-on" : ""}
+                onClick={() => {
+                  setDisplayMode(m);
+                  if (m === "en") setPeekedLines({});
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="q-dock-shortcuts">
+            <button className="q-dock-chip" onClick={() => setStepSheetOpen(true)}>
+              <List size={14} /> 步骤 {currentStep.index}/{quest.steps.length}
+            </button>
+            <button className="q-dock-chip is-accent" onClick={() => setVocabSheetOpen(true)}>
+              <BookMarked size={14} /> 词汇 {stepVocabIds.length}
+            </button>
+          </div>
+        </div>
+
+        <div className="q-dock-player">
+          <div className="q-dock-now">
+            <b>{activeLine ? `${activeLine.speakerZh || activeLine.speakerEn}` : currentStep.titleZh}</b>
+            <small>
+              {activeLine
+                ? `第 ${activeLinePos}/${playableLines.length} 句${continuous ? " · 连播中" : ""}`
+                : `${playableLines.length} 句可播放`}
+            </small>
+          </div>
+
+          <div className="q-dock-controls">
+            <button
+              className="icon-btn"
+              onClick={() => playNeighbor(-1)}
+              disabled={!playableLines.length}
+              aria-label="上一句"
+            >
+              <SkipBack size={18} />
+            </button>
+            <button
+              className="q-rate-btn"
+              onClick={() => setRateIdx((i) => (i + 1) % RATES.length)}
+              title="切换播放倍速"
+            >
+              {rate}x
+            </button>
+            <button
+              className="q-dock-play"
+              onClick={togglePlayPause}
+              aria-label={isPlaying ? "暂停" : "播放"}
+            >
+              {isPlaying ? <Pause size={20} /> : <Play size={20} />}
+            </button>
+            <button
+              className="icon-btn"
+              onClick={() => playNeighbor(1)}
+              disabled={!playableLines.length}
+              aria-label="下一句"
+            >
+              <SkipForward size={18} />
+            </button>
+            <button
+              className={`icon-btn ${repeatOne ? "is-on" : ""}`}
+              onClick={() => setRepeatOne((r) => !r)}
+              aria-pressed={repeatOne}
+              aria-label="单句循环"
+              title={repeatOne ? "已开启单句循环" : "单句循环"}
+            >
+              <Repeat1 size={17} />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Step selector Sheet */}
+      <Sheet open={stepSheetOpen} onClose={() => setStepSheetOpen(false)} label="切换剧情步骤">
+        <div className="q-sheet-body">
+          <h2 className="q-sheet-title">
+            {quest.titleZh} · 共 {quest.steps.length} 步
+          </h2>
+          <ol className="q-step-sheet-list">
+            {quest.steps.map((s) => (
+              <li key={s.index}>
+                <button
+                  className={`q-step-sheet-item ${s.index === currentStep.index ? "is-on" : ""}`}
+                  onClick={() => {
+                    setStepSheetOpen(false);
+                    switchStep(s.index);
+                  }}
+                >
+                  <span className="q-step-num">{String(s.index).padStart(2, "0")}</span>
+                  <div className="q-step-sheet-text">
+                    <b>{s.titleZh}</b>
+                    <small lang="en">{s.titleEn}</small>
+                  </div>
+                  <span className="chip">{s.voicedCount} 句配音</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </Sheet>
+
+      {/* Quest Vocabulary Sheet */}
+      <QuestVocabSheet
+        open={vocabSheetOpen}
+        onClose={() => setVocabSheetOpen(false)}
+        quest={quest}
+        stepTitle={currentStep.titleZh}
+        stepVocab={stepVocabIds}
+        atlas={atlas}
+      />
+    </div>
+  );
+}
+
+/* ---------- Highlighted English Text Renderer ---------- */
+
+function renderHighlightedText(
+  text: string,
+  matches: QuestWordMatch[],
+  minCefr: number,
+  cards: Record<string, { reps: number; s: number }>,
+  bookmarks: string[],
+) {
+  if (!matches.length || minCefr >= 99) return text;
+  const filtered = matches
+    .filter((m) => m.cefr >= minCefr)
+    .sort((a, b) => a.start - b.start);
+  if (!filtered.length) return text;
+
+  const nodes: React.ReactNode[] = [];
+  let cursor = 0;
+  for (const m of filtered) {
+    if (m.start < cursor || m.end > text.length) continue;
+    if (m.start > cursor) {
+      nodes.push(text.slice(cursor, m.start));
+    }
+    const card = cards[m.id];
+    const mastered = card ? isMastered(card as Parameters<typeof isMastered>[0]) : false;
+    const saved = bookmarks.includes(m.id);
+    const cls = mastered ? "is-mastered" : saved ? "is-saved" : `lv-${m.cefr}`;
+    nodes.push(
+      <button
+        key={`${m.start}-${m.id}`}
+        type="button"
+        className={`q-word ${cls}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          openWord(m.id);
+        }}
+        title="点击查看词光词卡"
+      >
+        {text.slice(m.start, m.end)}
+      </button>,
+    );
+    cursor = m.end;
+  }
+  if (cursor < text.length) {
+    nodes.push(text.slice(cursor));
+  }
+  return nodes;
+}
+
+/* ---------- Quest Vocabulary Sheet + FSRS Session Launcher ---------- */
+
+function QuestVocabSheet({
+  open,
+  onClose,
+  quest,
+  stepTitle,
+  stepVocab,
+  atlas,
+}: {
+  open: boolean;
+  onClose: () => void;
+  quest: QuestData;
+  stepTitle: string;
+  stepVocab: { id: string; count: number }[];
+  atlas: ReturnType<typeof useAtlas>;
+}) {
+  const cards = useStore((s) => s.progress.cards);
+  const bookmarks = useStore((s) => s.progress.bookmarks);
+  const [scope, setScope] = useState<"step" | "all">("step");
+  const [levelMin, setLevelMin] = useState<number>(2); // B1+
+  const [onlyUnseen, setOnlyUnseen] = useState(false);
+
+  const items = useMemo(() => {
+    const src = scope === "step" ? stepVocab : quest.vocab;
+    return src
+      .map((item) => {
+        const ref = atlas.byId.get(item.id);
+        return ref ? { ref, count: item.count } : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => !!x)
+      .filter(({ ref }) => ref.cefr >= levelMin)
+      .filter(({ ref }) => (!onlyUnseen ? true : !cards[ref.id]))
+      .sort((a, b) => b.ref.cefr - a.ref.cefr || b.count - a.count);
+  }, [scope, stepVocab, quest.vocab, atlas, levelMin, onlyUnseen, cards]);
+
+  const startFsrsStudy = () => {
+    const targetIds = items
+      .filter(({ ref }) => !cards[ref.id] || !isMastered(cards[ref.id]))
+      .slice(0, 15)
+      .map(({ ref }) => ref.id);
+    if (!targetIds.length) {
+      toast("当前筛选下的单词都已经掌握啦！");
+      return;
+    }
+    const { progress, settings } = store.get();
+    const session = buildSession(atlas, progress, settings, { ids: targetIds });
+    store.progress((p) => ({ ...p, session }));
+    onClose();
+    go({ page: "learn" });
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} label="任务联动词汇" wide>
+      <div className="q-vocab-sheet">
+        <header className="q-vocab-head">
+          <div>
+            <p className="eyebrow">{quest.titleZh}</p>
+            <h2>{scope === "step" ? `本节词汇 · ${stepTitle}` : "全任务联动词库"}</h2>
+          </div>
+          <button className="btn btn-primary" onClick={startFsrsStudy} disabled={!items.length}>
+            <Sparkles size={16} /> 用 FSRS 学习 ({Math.min(15, items.length)} 词)
+          </button>
+        </header>
+
+        <div className="q-vocab-filters">
+          <div className="q-mode-switch">
+            <button className={scope === "step" ? "is-on" : ""} onClick={() => setScope("step")}>
+              本节 ({stepVocab.length})
+            </button>
+            <button className={scope === "all" ? "is-on" : ""} onClick={() => setScope("all")}>
+              全任务 ({quest.vocab.length})
+            </button>
+          </div>
+
+          <div className="q-filter-group">
+            {[
+              { label: "全部", min: 0 },
+              { label: "B1+", min: 2 },
+              { label: "B2+", min: 3 },
+              { label: "C1+", min: 4 },
+            ].map((lv) => (
+              <button
+                key={lv.label}
+                className={`q-pill ${levelMin === lv.min ? "is-on" : ""}`}
+                onClick={() => setLevelMin(lv.min)}
+              >
+                {lv.label}
+              </button>
+            ))}
+            <button
+              className={`q-pill ${onlyUnseen ? "is-on" : ""}`}
+              onClick={() => setOnlyUnseen((v) => !v)}
+            >
+              仅看未学
+            </button>
+          </div>
+        </div>
+
+        <p className="q-vocab-count">共筛选出 {items.length} 个词光词条（点击查看完整插画与剧情原声）</p>
+
+        <ul className="q-vocab-list">
+          {items.slice(0, 200).map(({ ref, count }) => {
+            const card = cards[ref.id];
+            const mastered = card ? isMastered(card) : false;
+            const saved = bookmarks.includes(ref.id);
+            const cefrLabel = atlas.cefr[ref.cefr] ?? "";
+            return (
+              <li key={ref.id} className="q-vocab-row">
+                <button
+                  className="q-vocab-main"
+                  onClick={() => {
+                    onClose();
+                    openWord(ref.id);
+                  }}
+                >
+                  <div className="q-vocab-word">
+                    <b lang="en">{ref.word}</b>
+                    {ref.ipa && <span className="ipa">{ref.ipa}</span>}
+                    <span className={`chip chip-level lv-${cefrLabel}`}>{cefrLabel}</span>
+                    <span className="q-vocab-freq">出现 {count} 次</span>
+                    {mastered && <span className="chip chip-status is-done">已掌握</span>}
+                  </div>
+                  <p className="q-vocab-zh">{ref.zh}</p>
+                </button>
+                <button
+                  className={`icon-btn ${saved ? "is-on" : ""}`}
+                  onClick={() => toggleBookmark(ref.id)}
+                  aria-label={saved ? "取消收藏" : "收藏"}
+                >
+                  {saved ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </Sheet>
+  );
+}

@@ -3,6 +3,7 @@ import { transition } from "./motion";
 
 export type Route =
   | { page: "today" }
+  | { page: "quests"; id?: string; step?: number; line?: string }
   | { page: "atlas"; topic?: string; level?: string; q?: string; view?: string }
   | { page: "learn" }
   | { page: "practice" }
@@ -21,7 +22,15 @@ function parse(hash: string): Location {
   const word = params.get("w");
   const seg = path.split("/").filter(Boolean);
   let route: Route = { page: "today" };
-  if (seg[0] === "atlas")
+  if (seg[0] === "quests") {
+    const stepRaw = Number(params.get("step"));
+    route = {
+      page: "quests",
+      id: params.get("id") || undefined,
+      step: Number.isFinite(stepRaw) && stepRaw > 0 ? stepRaw : undefined,
+      line: params.get("line") || undefined,
+    };
+  } else if (seg[0] === "atlas")
     route = { page: "atlas", topic: params.get("topic") || undefined, level: params.get("level") || undefined, q: params.get("q") || undefined, view: params.get("view") || undefined };
   else if (seg[0] === "learn") route = { page: "learn" };
   else if (seg[0] === "practice") route = { page: "practice" };
@@ -33,6 +42,11 @@ function parse(hash: string): Location {
 
 export function href(route: Route, word?: string | null) {
   const params = new URLSearchParams();
+  if (route.page === "quests") {
+    if (route.id) params.set("id", route.id);
+    if (route.step) params.set("step", String(route.step));
+    if (route.line) params.set("line", route.line);
+  }
   if (route.page === "atlas") {
     if (route.topic) params.set("topic", route.topic);
     if (route.level) params.set("level", route.level);

@@ -3427,12 +3427,26 @@ code {
   background: var(--line-strong);
 }
 .mark-needle {
-  transform-origin: 16px 16px;
+  transform-origin: 32px 32px;
   transition: transform 0.9s var(--spring);
+}
+.mark-iris {
+  transform-origin: 32px 32px;
+  transition: transform 0.9s var(--spring);
+}
+.mark-star {
+  transform-origin: 39.4px 23.2px;
+  transition: transform 0.6s var(--spring);
 }
 a:hover .mark-needle,
 .boot .mark-needle {
   transform: rotate(35deg);
+}
+a:hover .mark-iris {
+  transform: rotate(-18deg);
+}
+a:hover .mark-star {
+  transform: scale(1.22) rotate(18deg);
 }
 .boot .mark-needle {
   animation: seek 2.4s var(--ease) infinite alternate;
@@ -4124,4 +4138,1220 @@ a:hover .mark-needle,
 }
 .streak-panel .mini-stats div:first-child dd {
   color: var(--ochre);
+}
+
+
+/* ---------- Genshin Quest Reader (原语剧情) ---------- */
+
+.q-page,
+.q-reader {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 20px var(--gutter) calc(168px + var(--tab));
+}
+.q-loading,
+.q-empty {
+  display: grid;
+  place-items: center;
+  min-height: 45vh;
+  gap: 14px;
+  color: var(--ink-3);
+}
+
+.q-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+.q-hero .display {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(26px, 4vw, 36px);
+  line-height: 1.2;
+}
+.q-sub {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.q-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 10px 14px;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink-3);
+}
+.q-search input {
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14.5px;
+}
+.q-search input::placeholder {
+  color: var(--ink-4);
+}
+
+.q-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.q-hits {
+  margin-bottom: 26px;
+}
+.q-hit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.q-hit-card {
+  width: 100%;
+  text-align: left;
+  padding: 13px 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  cursor: pointer;
+  color: var(--ink);
+  font: inherit;
+  transition: border-color 0.18s var(--ease), transform 0.18s var(--ease);
+}
+.q-hit-card:hover {
+  border-color: var(--ochre);
+  transform: translateY(-1px);
+}
+.q-hit-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.q-hit-speaker {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.q-voiced-dot {
+  color: var(--sage);
+  display: inline-flex;
+  align-items: center;
+}
+.q-hit-en {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.q-hit-zh {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.q-grid {
+  display: grid;
+  gap: 16px;
+}
+.q-card {
+  padding: 20px 22px;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: transform 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+.q-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--ochre);
+}
+.q-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.chip-ochre {
+  background: var(--ochre-soft);
+  color: var(--ochre);
+  border-color: transparent;
+}
+.q-card-region {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  margin-left: auto;
+}
+.q-card-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1.25;
+}
+.q-card-en {
+  margin: 3px 0 10px;
+  font-size: 13.5px;
+  color: var(--ink-3);
+}
+.q-card-desc {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+.q-card-chars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.q-char-tag {
+  font-size: 12px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.q-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.q-card-metrics {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.q-card-metrics span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.q-card-cta {
+  padding: 8px 16px;
+  font-size: 14px;
+}
+
+/* Reader header */
+.q-reader-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.q-reader-head-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.q-back-btn {
+  padding: 7px 12px;
+  font-size: 13.5px;
+  flex-shrink: 0;
+}
+.q-reader-title {
+  flex: 1;
+  min-width: 0;
+}
+.q-reader-title h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(19px, 3vw, 24px);
+  line-height: 1.2;
+}
+.q-reader-title p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.q-reader-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.q-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.q-filter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  margin-right: 2px;
+}
+.q-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all 0.15s var(--ease);
+}
+.q-pill:hover {
+  border-color: var(--ochre);
+  color: var(--ink);
+}
+.q-pill.is-on {
+  background: var(--ochre-soft);
+  border-color: var(--ochre);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.q-steps-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+.q-step-tab {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s var(--ease);
+}
+.q-step-tab em {
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 11px;
+  opacity: 0.7;
+}
+.q-step-tab.is-on {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+.q-step-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.q-step-banner h2 {
+  margin: 4px 0 2px;
+  font-family: var(--serif);
+  font-size: 20px;
+}
+.q-step-banner-en {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* Dialogue cards */
+.q-dialogue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.q-line-card {
+  padding: 15px 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.q-line-card.is-active {
+  border-color: var(--sage);
+  background: color-mix(in srgb, var(--sage-soft) 45%, var(--card));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sage) 25%, transparent);
+}
+.q-line-card.is-flash {
+  border-color: var(--ochre);
+  box-shadow: 0 0 0 3px var(--mark);
+}
+
+.q-line-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.q-speaker {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+}
+.q-speaker b {
+  color: var(--ochre);
+  font-weight: 600;
+}
+.q-speaker span {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.q-line-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.q-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all 0.15s var(--ease);
+}
+.q-mini-btn:hover {
+  border-color: var(--sage);
+  color: var(--sage-ink);
+  background: var(--sage-soft);
+}
+.q-play-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--card-2);
+  color: var(--ink-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.15s var(--ease);
+}
+.q-play-btn:hover,
+.q-play-btn.is-on {
+  background: var(--sage);
+  border-color: var(--sage);
+  color: #fff;
+}
+
+.q-line-en {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.72;
+  color: var(--ink);
+}
+.q-line-zh {
+  margin: 7px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.q-peek-btn {
+  margin-top: 8px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.q-peek-btn:hover {
+  color: var(--ink);
+  border-color: var(--ochre);
+}
+
+/* Interactive matched words inside dialogue */
+.q-word {
+  display: inline;
+  padding: 0 2px;
+  margin: 0 -1px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--ochre-soft);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--ochre) 60%, transparent);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+}
+.q-word:hover {
+  background: var(--ochre);
+  color: #fff;
+}
+.q-word.lv-4,
+.q-word.lv-5 {
+  background: var(--terra-soft);
+  border-bottom-color: color-mix(in srgb, var(--terra) 65%, transparent);
+}
+.q-word.lv-4:hover,
+.q-word.lv-5:hover {
+  background: var(--terra);
+  color: #fff;
+}
+.q-word.is-saved {
+  background: var(--mark);
+  border-bottom-color: var(--ochre);
+}
+.q-word.is-mastered {
+  background: transparent;
+  border-bottom: 1.5px dotted var(--sage);
+}
+.q-word.is-mastered:hover {
+  background: var(--sage-soft);
+  color: var(--ink);
+}
+
+.q-choice-item {
+  padding: 11px 16px;
+  border-radius: var(--r);
+  background: var(--card-2);
+  border: 1px dashed var(--line-strong);
+}
+.q-choice-badge {
+  display: inline-block;
+  font-size: 11.5px;
+  color: var(--sky);
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.q-stage-item {
+  padding: 10px 16px;
+  border-radius: var(--r-sm);
+  text-align: center;
+  color: var(--ink-3);
+  font-size: 13.5px;
+  background: color-mix(in srgb, var(--paper-2) 60%, transparent);
+}
+.q-stage-en {
+  margin: 0;
+  font-style: italic;
+}
+.q-stage-zh {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.q-step-nav-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 22px;
+}
+.q-step-nav-info {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* Floating bottom dock */
+.q-dock {
+  position: fixed;
+  left: 50%;
+  bottom: calc(12px + var(--tab));
+  transform: translateX(-50%);
+  width: min(780px, calc(100vw - 24px));
+  z-index: 30;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.q-dock-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.q-mode-switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+}
+.q-mode-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s var(--ease);
+}
+.q-mode-switch button.is-on {
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+.q-dock-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.q-dock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--card-2);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.q-dock-chip.is-accent {
+  background: var(--ochre-soft);
+  border-color: color-mix(in srgb, var(--ochre) 50%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.q-dock-player {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.q-dock-now {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.q-dock-now b {
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.q-dock-now small {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.q-dock-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.q-rate-btn {
+  min-width: 44px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--card-2);
+  color: var(--ink-2);
+  font: 600 12px/1 var(--mono);
+  cursor: pointer;
+}
+.q-dock-play {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--sage);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s var(--ease);
+}
+.q-dock-play:hover {
+  transform: scale(1.06);
+}
+
+/* Step & Vocab Sheets */
+.q-sheet-body,
+.q-vocab-sheet {
+  padding: 4px 2px 12px;
+}
+.q-sheet-title {
+  margin: 0 0 14px;
+  font-family: var(--serif);
+  font-size: 20px;
+}
+.q-step-sheet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.q-step-sheet-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.q-step-sheet-item.is-on {
+  border-color: var(--ochre);
+  background: var(--ochre-soft);
+}
+.q-step-num {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.q-step-sheet-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.q-step-sheet-text small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.q-vocab-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.q-vocab-head h2 {
+  margin: 2px 0 0;
+  font-family: var(--serif);
+  font-size: 20px;
+}
+.q-vocab-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.q-vocab-count {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.q-vocab-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.q-vocab-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--card-2);
+}
+.q-vocab-main {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+.q-vocab-word {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.q-vocab-word b {
+  font-family: var(--serif);
+  font-size: 17px;
+}
+.q-vocab-freq {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.q-vocab-zh {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+/* EntryView Genshin origin block */
+.quest-occ {
+  padding: 14px 16px;
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--ochre-soft) 40%, var(--card-2));
+  border: 1px solid color-mix(in srgb, var(--ochre) 30%, var(--line));
+}
+.quest-occ-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ochre);
+}
+.quest-occ-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.ex-tag.is-quest {
+  background: var(--ochre-soft);
+  color: var(--ochre);
+}
+.quest-occ-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.quest-occ-jump:hover {
+  color: var(--ochre);
+}
+
+@media (max-width: 640px) {
+  .q-dock {
+    width: calc(100vw - 16px);
+    padding: 9px 11px;
+  }
+  .q-line-card {
+    padding: 13px 14px;
+  }
+  .q-line-en {
+    font-size: 15px;
+  }
+}
+
+
+/* ---------- Snezhnaya Frost Theme (至冬 · 极夜霜雪) ---------- */
+
+.snez-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--ink-2);
+  font: 500 13px/1 var(--sans);
+  cursor: pointer;
+  transition: all 0.2s var(--ease);
+}
+.snez-toggle:hover {
+  border-color: var(--sky);
+  color: var(--sky);
+}
+.snez-toggle.is-on {
+  background: rgba(116, 212, 255, 0.16);
+  border-color: rgba(122, 212, 255, 0.55);
+  color: #9be2ff;
+  box-shadow: 0 0 18px -4px rgba(116, 212, 255, 0.55);
+}
+
+:root[data-theme="snezhnaya"] {
+  --paper: #060f1d;
+  --paper-2: #0c192d;
+  --paper-3: #142744;
+  --card: rgba(12, 25, 46, 0.84);
+  --card-2: rgba(18, 36, 65, 0.82);
+  --ink: #ecf5ff;
+  --ink-2: #b6cbe6;
+  --ink-3: #7a97bd;
+  --ink-4: #4d698f;
+  --line: rgba(162, 216, 255, 0.13);
+  --line-strong: rgba(162, 216, 255, 0.25);
+  --terra: #e66b84;
+  --terra-ink: #ff9eb2;
+  --terra-soft: rgba(230, 107, 132, 0.16);
+  --ochre: #7ad4ff;
+  --ochre-soft: rgba(122, 212, 255, 0.15);
+  --sage: #64d8c8;
+  --sage-ink: #9bf0e4;
+  --sage-soft: rgba(100, 216, 200, 0.16);
+  --sky: #9ce0ff;
+  --sky-soft: rgba(156, 224, 255, 0.16);
+  --plum: #b59be8;
+  --snez-gold: #e5d2a4;
+  --glow: rgba(104, 206, 255, 0.24);
+  --mark: rgba(122, 212, 255, 0.26);
+  --shadow-sm: 0 2px 6px rgba(2, 8, 20, 0.45);
+  --shadow:
+    0 1px 0 rgba(200, 236, 255, 0.14) inset,
+    0 22px 44px -22px rgba(2, 8, 22, 0.82);
+  --shadow-lg:
+    0 1px 0 rgba(200, 236, 255, 0.18) inset,
+    0 32px 84px -20px rgba(2, 8, 22, 0.88);
+  color-scheme: dark;
+}
+
+:root[data-theme="snezhnaya"] body {
+  background:
+    radial-gradient(1100px 520px at 50% -180px, rgba(108, 208, 255, 0.26), transparent 72%) no-repeat,
+    radial-gradient(760px 460px at 88% 12%, rgba(92, 222, 212, 0.13), transparent 70%) no-repeat,
+    radial-gradient(680px 460px at 10% 82%, rgba(130, 148, 240, 0.11), transparent 72%) no-repeat,
+    radial-gradient(1.2px 1.2px at 14% 22%, rgba(215, 242, 255, 0.65), transparent 65%),
+    radial-gradient(1px 1px at 72% 38%, rgba(185, 230, 255, 0.45), transparent 65%),
+    radial-gradient(1.6px 1.6px at 42% 74%, rgba(229, 210, 164, 0.4), transparent 65%),
+    radial-gradient(1px 1px at 88% 86%, rgba(190, 235, 255, 0.45), transparent 65%),
+    linear-gradient(180deg, #06101f 0%, #071326 48%, #040b16 100%);
+  background-size: auto, auto, auto, 250px 250px, 340px 340px, 410px 410px, 290px 290px, auto;
+}
+
+:root[data-theme="snezhnaya"] body::before {
+  mix-blend-mode: screen;
+  opacity: 0.12;
+}
+
+/* Frost glassmorphism on panels, cards & navigation */
+:root[data-theme="snezhnaya"] .topbar {
+  background: rgba(6, 16, 31, 0.78);
+  border-bottom: 1px solid rgba(162, 216, 255, 0.18);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+:root[data-theme="snezhnaya"] .tabbar {
+  background: rgba(6, 16, 31, 0.88);
+  border-top: 1px solid rgba(162, 216, 255, 0.18);
+}
+:root[data-theme="snezhnaya"] .panel,
+:root[data-theme="snezhnaya"] .q-card,
+:root[data-theme="snezhnaya"] .q-line-card,
+:root[data-theme="snezhnaya"] .q-hit-card,
+:root[data-theme="snezhnaya"] .q-step-banner {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    0 1px 0 rgba(205, 238, 255, 0.14) inset,
+    0 16px 36px -24px rgba(1, 6, 16, 0.82);
+}
+:root[data-theme="snezhnaya"] .q-card {
+  position: relative;
+  overflow: visible;
+  border-color: rgba(180, 224, 255, 0.3);
+  background:
+    linear-gradient(135deg, rgba(122, 212, 255, 0.09) 0%, rgba(11, 22, 40, 0.9) 46%, rgba(229, 210, 164, 0.05) 100%);
+}
+:root[data-theme="snezhnaya"] .q-card:hover,
+:root[data-theme="snezhnaya"] .q-hit-card:hover {
+  border-color: rgba(150, 222, 255, 0.65);
+  box-shadow:
+    0 1px 0 rgba(220, 244, 255, 0.25) inset,
+    0 0 28px -10px rgba(110, 210, 255, 0.45);
+}
+
+/* ---------- Organic Snowdrift Cap + Photorealistic Corner Frost (积雪与精细霜花) ---------- */
+:root[data-theme="snezhnaya"] .q-search,
+:root[data-theme="snezhnaya"] .q-card,
+:root[data-theme="snezhnaya"] .q-step-banner,
+:root[data-theme="snezhnaya"] .panel,
+:root[data-theme="snezhnaya"] .palette {
+  position: relative;
+  overflow: visible;
+}
+:root[data-theme="snezhnaya"] .q-dock {
+  overflow: visible;
+}
+:root[data-theme="snezhnaya"] .q-search,
+:root[data-theme="snezhnaya"] .q-dock {
+  box-shadow:
+    0 0 0 1px rgba(210, 238, 255, 0.18),
+    0 0 0 4px rgba(120, 195, 255, 0.06),
+    0 20px 50px -20px rgba(1, 6, 18, 0.9);
+}
+
+/* Shared high-DPI snowdrift cap resting flush on outer top border (bottom: 100%) */
+:root[data-theme="snezhnaya"] .q-search::before,
+:root[data-theme="snezhnaya"] .q-dock::before,
+:root[data-theme="snezhnaya"] .q-card::before,
+:root[data-theme="snezhnaya"] .q-step-banner::before,
+:root[data-theme="snezhnaya"] .panel::before {
+  content: "";
+  position: absolute;
+  bottom: calc(100% + 0.5px);
+  z-index: 4;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-image: var(--snez-cap);
+  filter: drop-shadow(0 1px 4px rgba(170, 220, 255, 0.28));
+}
+
+/* Exact corner-radius insets so snow caps never overhang rounded corners */
+:root[data-theme="snezhnaya"] .q-search::before {
+  left: 16px;
+  right: 16px;
+  height: 7px;
+}
+:root[data-theme="snezhnaya"] .q-dock::before,
+:root[data-theme="snezhnaya"] .q-card::before,
+:root[data-theme="snezhnaya"] .q-step-banner::before,
+:root[data-theme="snezhnaya"] .panel::before {
+  left: 24px;
+  right: 24px;
+  height: 9px;
+}
+
+/* Topbar search pill (height 38px -> semicircular radius 19px -> inset 21px) */
+@media (min-width: 720px) {
+  :root[data-theme="snezhnaya"] .search-pill {
+    position: relative;
+    overflow: visible;
+  }
+  :root[data-theme="snezhnaya"] .search-pill::before {
+    content: "";
+    position: absolute;
+    bottom: calc(100% + 0.5px);
+    left: 21px;
+    right: 21px;
+    height: 5px;
+    z-index: 4;
+    pointer-events: none;
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    background-image: var(--snez-cap);
+    filter: drop-shadow(0 1px 3px rgba(170, 220, 255, 0.25));
+  }
+}
+
+/* Photorealistic dendritic frost crystals & microscopic ice dust clipped cleanly inside rounded corners */
+:root[data-theme="snezhnaya"] .q-search::after,
+:root[data-theme="snezhnaya"] .q-dock::after,
+:root[data-theme="snezhnaya"] .q-card::after,
+:root[data-theme="snezhnaya"] .q-step-banner::after,
+:root[data-theme="snezhnaya"] .panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+  mix-blend-mode: screen;
+  background-repeat: no-repeat, no-repeat;
+  background-position: right top, left bottom;
+  background-image: var(--snez-frost-r), var(--snez-frost-bl);
+}
+
+/* Restrained corner-hugging frost footprint (~50% smaller) so text always stays clean */
+:root[data-theme="snezhnaya"] .q-search::after {
+  background-size: min(120px, 28%) 100%, min(80px, 20%) 100%;
+  opacity: 0.72;
+}
+:root[data-theme="snezhnaya"] .q-dock::after,
+:root[data-theme="snezhnaya"] .q-step-banner::after {
+  background-size: min(175px, 32%) min(92px, 100%), min(110px, 22%) min(64px, 85%);
+  opacity: 0.7;
+}
+:root[data-theme="snezhnaya"] .q-card::after,
+:root[data-theme="snezhnaya"] .panel::after {
+  background-size: min(200px, 34%) min(110px, 58%), min(125px, 24%) min(75px, 42%);
+  opacity: 0.68;
+}
+
+/* Give snowdrift caps breathing room above stacked panels & cards */
+:root[data-theme="snezhnaya"] .q-search {
+  margin-top: 16px;
+}
+:root[data-theme="snezhnaya"] .q-grid {
+  gap: 26px;
+  padding-top: 8px;
+}
+:root[data-theme="snezhnaya"] .q-step-banner {
+  margin-top: 14px;
+}
+:root[data-theme="snezhnaya"] .me-grid,
+:root[data-theme="snezhnaya"] .today-grid {
+  gap: 26px;
+}
+:root[data-theme="snezhnaya"] .q-speaker b,
+:root[data-theme="snezhnaya"] .q-card-title,
+:root[data-theme="snezhnaya"] .q-reader-title h1,
+:root[data-theme="snezhnaya"] .q-hero .display {
+  color: var(--snez-gold);
+}
+:root[data-theme="snezhnaya"] .btn-primary {
+  background: linear-gradient(135deg, #5cc2f2 0%, #3b98d8 100%);
+  color: #04101e;
+  border-color: rgba(180, 234, 255, 0.45);
+  font-weight: 600;
+  box-shadow: 0 6px 22px -6px rgba(92, 194, 242, 0.65);
+}
+:root[data-theme="snezhnaya"] .btn-primary:hover {
+  filter: brightness(1.08);
+}
+:root[data-theme="snezhnaya"] .btn-sage,
+:root[data-theme="snezhnaya"] .q-dock-play,
+:root[data-theme="snezhnaya"] .q-play-btn.is-on {
+  background: linear-gradient(135deg, #64d8c8 0%, #44b5cf 100%);
+  color: #04131c;
+}
+:root[data-theme="snezhnaya"] .q-dock {
+  background: rgba(8, 20, 38, 0.9);
+  border-color: rgba(155, 215, 255, 0.28);
+  box-shadow:
+    0 1px 0 rgba(205, 240, 255, 0.18) inset,
+    0 24px 60px -16px rgba(1, 6, 18, 0.9);
+}
+:root[data-theme="snezhnaya"] .q-step-tab.is-on {
+  background: linear-gradient(135deg, rgba(122, 212, 255, 0.26), rgba(100, 216, 200, 0.2));
+  color: #eff7ff;
+  border-color: rgba(140, 220, 255, 0.6);
+}
+:root[data-theme="snezhnaya"] .quest-occ {
+  background: linear-gradient(135deg, rgba(116, 212, 255, 0.1), rgba(14, 28, 52, 0.85));
+  border-color: rgba(140, 214, 255, 0.28);
+}
+
+/* Gentle ambient snowfall layer (pure CSS, zero JS overhead) */
+.snez-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.snez-snow::before,
+.snez-snow::after {
+  content: "";
+  position: absolute;
+  inset: -600px 0 0 0;
+  background-repeat: repeat;
+  will-change: transform;
+}
+.snez-snow::before {
+  background-image:
+    radial-gradient(2px 2px at 18% 12%, rgba(220, 244, 255, 0.62) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 46% 34%, rgba(200, 236, 255, 0.45) 50%, transparent 100%),
+    radial-gradient(2.2px 2.2px at 78% 24%, rgba(235, 248, 255, 0.55) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 31% 72%, rgba(190, 232, 255, 0.42) 50%, transparent 100%),
+    radial-gradient(2px 2px at 66% 84%, rgba(225, 245, 255, 0.52) 50%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 90% 62%, rgba(210, 240, 255, 0.4) 50%, transparent 100%);
+  background-size: 420px 420px;
+  animation: snez-fall-slow 26s linear infinite;
+}
+.snez-snow::after {
+  background-image:
+    radial-gradient(2.8px 2.8px at 26% 18%, rgba(235, 248, 255, 0.42) 45%, transparent 100%),
+    radial-gradient(2px 2px at 62% 52%, rgba(180, 232, 255, 0.36) 45%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 84% 78%, rgba(225, 245, 255, 0.38) 45%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 10% 88%, rgba(200, 238, 255, 0.34) 45%, transparent 100%);
+  background-size: 600px 600px;
+  animation: snez-fall-fast 18s linear infinite;
+}
+@keyframes snez-fall-slow {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(42px, 420px, 0);
+  }
+}
+@keyframes snez-fall-fast {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-56px, 600px, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snez-snow::before,
+  .snez-snow::after {
+    animation: none;
+  }
 }

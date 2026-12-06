@@ -153,6 +153,7 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
                   ["system", "跟随系统"],
                   ["light", "浅色"],
                   ["dark", "深色"],
+                  ["snezhnaya", "至冬"],
                 ] as const
               ).map(([k, l]) => (
                 <button key={k} className={settings.theme === k ? "is-on" : ""} onClick={() => set({ theme: k })}>

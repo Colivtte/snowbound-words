@@ -1,9 +1,8 @@
-import { BookOpen, ChevronLeft, ChevronRight, Compass, Github, Keyboard, Moon, Search, Sun, User } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Compass, Github, Headphones, Keyboard, Moon, Search, Snowflake, Sun, User } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AtlasContext, useAtlas, useEntry } from "./atlas/context";
 import { loadOpenAtlas, loadPrivateAtlas } from "./atlas/data";
 import type { Atlas } from "./atlas/types";
-import { REPO_URL } from "./config";
 import { closeWord, currentLocation, go, openWord, useLocation, type Route } from "./lib/router";
 import { AtlasPage } from "./pages/Atlas";
 import { About } from "./pages/About";
@@ -11,6 +10,7 @@ import { Learn } from "./pages/Learn";
 import { Me } from "./pages/Me";
 import { Onboarding } from "./pages/Onboarding";
 import { Practice } from "./pages/Practice";
+import { QuestsPage } from "./pages/Quests";
 import { Today } from "./pages/Today";
 import { cue } from "./lib/sound";
 import { store, useStore } from "./store/store";
@@ -24,6 +24,7 @@ import { Toasts } from "./ui/Toast";
 
 const NAV: { page: Route["page"]; label: string; icon: typeof Compass }[] = [
   { page: "today", label: "今日", icon: Compass },
+  { page: "quests", label: "剧情", icon: Headphones },
   { page: "atlas", label: "图鉴", icon: BookOpen },
   { page: "practice", label: "练习", icon: Keyboard },
   { page: "me", label: "我的", icon: User },
@@ -35,8 +36,13 @@ function useTheme() {
     const root = document.documentElement;
     if (theme === "system") root.removeAttribute("data-theme");
     else root.setAttribute("data-theme", theme);
-    const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0D1120" : "#F6F1E7");
+    const color =
+      theme === "snezhnaya"
+        ? "#060F1D"
+        : theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)
+          ? "#0D1120"
+          : "#F6F1E7";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);
   }, [theme]);
   return theme;
 }
@@ -119,13 +125,15 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
     if (!word) window.scrollTo({ top: 0 });
   }, [route.page]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const isSnezhnaya = theme === "snezhnaya";
+  const dark = isSnezhnaya || theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
 
   return (
     <div className={`app ${focus ? "is-focus" : ""}`}>
+      {isSnezhnaya && <div className="snez-snow" aria-hidden="true" />}
       {!focus && (
         <header className="topbar">
-          <a className="topbar-logo" href="#/" aria-label="词光 Word Atlas 首页">
+          <a className="topbar-logo" href="#/" aria-label="雪笺 Snowbound Words 首页">
             <Logo />
           </a>
           <nav className="topnav" aria-label="主导航">
@@ -142,6 +150,16 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
               <kbd>⌘K</kbd>
             </button>
             <AmbiencePicker />
+            <button
+              className={`snez-toggle ${isSnezhnaya ? "is-on" : ""}`}
+              onClick={() => store.settings({ theme: isSnezhnaya ? "dark" : "snezhnaya" })}
+              aria-pressed={isSnezhnaya}
+              aria-label={isSnezhnaya ? "退出至冬风格" : "切换至冬风格"}
+              title={isSnezhnaya ? "当前：至冬霜雪风格（点击切换回深色）" : "切换至冬霜雪风格"}
+            >
+              <Snowflake size={16} />
+              <span className="hide-sm">至冬</span>
+            </button>
             <button className="icon-btn" onClick={() => store.settings({ theme: dark ? "light" : "dark" })} aria-label={dark ? "切换到浅色" : "切换到深色"}>
               {dark ? <Sun size={19} /> : <Moon size={19} />}
             </button>
@@ -154,6 +172,7 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
 
       <main className="main" id="main">
         {route.page === "today" && <Today />}
+        {route.page === "quests" && <QuestsPage route={route} />}
         {route.page === "atlas" && <AtlasPage route={route} />}
         {route.page === "learn" && <Learn />}
         {route.page === "practice" && <Practice />}
@@ -165,11 +184,7 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
         <footer className="footer">
           <Logo compact />
           <p>
-            一词一画，点亮雅思 · 免费开源 ·{" "}
-            <a href={REPO_URL} target="_blank" rel="noreferrer">
-              GitHub
-            </a>{" "}
-            · <a href="#/about">关于</a>
+            剧情原声与词汇手札 · 基于 Word Atlas 开源项目 · <a href="#/about">关于</a>
           </p>
         </footer>
       )}

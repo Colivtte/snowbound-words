@@ -84,6 +84,24 @@ function localMedia(
     res.end();
   }
 }
+const useRemoteAtlas = !!process.env.VITE_ATLAS_CDN?.trim();
+
+function copyPublicWithoutAtlas() {
+  return {
+    name: "copy-public-without-atlas",
+    closeBundle() {
+      if (!useRemoteAtlas) return;
+      const pubDir = path.resolve("public");
+      const outDir = path.resolve("dist");
+      if (!fs.existsSync(pubDir) || !fs.existsSync(outDir)) return;
+      for (const entry of fs.readdirSync(pubDir, { withFileTypes: true })) {
+        if (entry.name === "atlas") continue;
+        fs.cpSync(path.join(pubDir, entry.name), path.join(outDir, entry.name), { recursive: true });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   // Deploy under a sub-path with ATLAS_BASE=/words/ npm run build
   base: process.env.ATLAS_BASE || "/",
@@ -98,8 +116,12 @@ export default defineConfig({
         server.middlewares.use(localMedia);
       },
     },
+    copyPublicWithoutAtlas(),
   ],
   server: { port: 5188, strictPort: true },
   preview: { port: 5188, strictPort: true },
-  build: { chunkSizeWarningLimit: 600 },
+  build: {
+    chunkSizeWarningLimit: 600,
+    copyPublicDir: !useRemoteAtlas,
+  },
 });

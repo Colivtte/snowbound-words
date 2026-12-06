@@ -2,7 +2,8 @@ import type { Atlas, Entry, IndexRow, WordRef } from "./types";
 import { MEDIA } from "./types";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
-const url = (p: string) => `${BASE}/atlas/${p}`;
+const ATLAS_CDN = (import.meta.env.VITE_ATLAS_CDN as string | undefined)?.trim().replace(/\/$/, "");
+const url = (p: string) => `${ATLAS_CDN || `${BASE}/atlas`}/${p}`;
 
 interface IndexFile {
   id: string;

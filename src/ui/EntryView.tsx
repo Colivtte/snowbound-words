@@ -1,13 +1,16 @@
-import { Bookmark, BookmarkCheck, Lightbulb, Share2 } from "lucide-react";
+import { Bookmark, BookmarkCheck, ExternalLink, Headphones, Lightbulb, Share2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { Entry, WordRef } from "../atlas/types";
 import { useAtlas } from "../atlas/context";
 import { splitHighlight, splitPair } from "../lib/text";
+import { loadWordOccurrences } from "../quests/data";
+import type { WordOccurrence } from "../quests/types";
 import { formatInterval, isMastered } from "../store/srs";
 import { toggleBookmark, useStore } from "../store/store";
 import { Illustration } from "./Illustration";
 import { Speak } from "./Speak";
 import { shareWord } from "./share";
-import { openWord } from "../lib/router";
+import { go, openWord } from "../lib/router";
 
 export function Highlight({ text, word }: { text: string; word: string }) {
   const parts = splitHighlight(text, word);
@@ -65,6 +68,17 @@ export function EntryView({ entry, mode = "detail", eager = true }: { entry: Ent
     return { label: f, id: hit?.id };
   });
   const status = card ? (isMastered(card) ? "已掌握" : "学习中") : null;
+  const [occurrences, setOccurrences] = useState<WordOccurrence[]>([]);
+
+  useEffect(() => {
+    let live = true;
+    loadWordOccurrences().then((map) => {
+      if (live) setOccurrences(map[entry.id] ?? []);
+    });
+    return () => {
+      live = false;
+    };
+  }, [entry.id]);
 
   return (
     <article className={`entry entry-${mode}`}>
@@ -93,7 +107,7 @@ export function EntryView({ entry, mode = "detail", eager = true }: { entry: Ent
           <p className="specimen">
             № {String(ref.order + 1).padStart(4, "0")}
             <i />
-            Word Atlas
+            Snowbound Words
           </p>
         )}
         <h2 className="headword" lang="en">
@@ -127,6 +141,43 @@ export function EntryView({ entry, mode = "detail", eager = true }: { entry: Ent
                     <Speak url={exUrls[i] ?? null} text={x.en} accent={i === 1 && exUrls[1] ? "us" : accent} size="sm" className="ex-speak" />
                   </p>
                   <p className="ex-zh">{x.zh}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {occurrences.length > 0 && (
+          <section className="block quest-occ">
+            <h3 className="eyebrow quest-occ-title">
+              <Headphones size={13} /> 原神剧情原声语境（{occurrences.length} 处）
+            </h3>
+            <ul className="examples">
+              {occurrences.slice(0, 3).map((occ) => (
+                <li key={occ.lineId} className="quest-occ-item">
+                  <div className="quest-occ-meta">
+                    <span className="ex-tag is-quest">
+                      {occ.questTitleZh} · {occ.speakerEn}
+                      {occ.speakerZh && occ.speakerZh !== occ.speakerEn ? ` (${occ.speakerZh})` : ""}
+                    </span>
+                    <button
+                      type="button"
+                      className="quest-occ-jump"
+                      onClick={() =>
+                        go(
+                          { page: "quests", id: occ.questId, step: occ.stepIndex, line: occ.lineId },
+                          null,
+                        )
+                      }
+                    >
+                      查看上下文 <ExternalLink size={12} />
+                    </button>
+                  </div>
+                  <p className="ex-en" lang="en">
+                    <Highlight text={occ.en} word={entry.w} />
+                    <Speak url={occ.audioUrl} text={occ.en} accent="us" size="sm" className="ex-speak" />
+                  </p>
+                  {occ.zh && <p className="ex-zh">{occ.zh}</p>}
                 </li>
               ))}
             </ul>
