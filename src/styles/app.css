@@ -5391,3 +5391,87 @@ a:hover .mark-star {
     animation: none;
   }
 }
+
+/* ---------- mobile app install guide ---------- */
+
+.footer-link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.footer-link-btn:hover {
+  color: var(--ink);
+}
+.install-sheet-head {
+  margin-bottom: 18px;
+}
+.install-sheet-head .display {
+  margin: 6px 0 8px;
+  font-size: clamp(24px, 4vw, 32px);
+}
+.install-guide {
+  display: grid;
+  gap: 14px;
+}
+.install-card {
+  background: var(--bg-2, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 16px 18px;
+  display: grid;
+  gap: 10px;
+}
+.install-card.is-android {
+  border-color: color-mix(in srgb, var(--terra) 40%, var(--line));
+}
+.install-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.install-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--ink);
+}
+.install-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+.install-steps code {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--line);
+  color: var(--ink);
+}
+.install-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+.panel-install {
+  grid-column: 1 / -1;
+}
+@media (min-width: 820px) {
+  .install-guide.is-compact {
+    grid-template-columns: 1.25fr 1fr;
+    align-items: start;
+  }
+}

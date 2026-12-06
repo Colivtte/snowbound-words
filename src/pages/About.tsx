@@ -1,6 +1,7 @@
-import { ArrowUpRight, Github, Headphones, Heart } from "lucide-react";
+import { ArrowUpRight, Download, Github, Headphones, Heart } from "lucide-react";
 import { useAtlas } from "../atlas/context";
-import { REPO_URL } from "../config";
+import { ANDROID_APK_URL, REPO_URL } from "../config";
+import { isNativeApp } from "../ui/InstallGuide";
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -21,6 +22,11 @@ export function About() {
             <a className="btn btn-primary" href="#/quests">
               <Headphones size={18} /> 前往剧情精听
             </a>
+            {!isNativeApp() && (
+              <a className="btn btn-ghost" href={ANDROID_APK_URL} download="snowbound-words-android.apk" rel="noreferrer">
+                <Download size={18} /> 下载安卓 APK
+              </a>
+            )}
             <a className="btn btn-ghost" href={REPO_URL} target="_blank" rel="noreferrer">
               <Github size={18} /> 上游 Word Atlas 仓库
             </a>

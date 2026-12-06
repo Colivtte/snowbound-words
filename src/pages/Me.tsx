@@ -3,6 +3,7 @@ import { useMemo, useRef } from "react";
 import { useAtlas } from "../atlas/context";
 import { isMastered } from "../store/srs";
 import { dayKey, exportBackup, importBackup, resetProgress, store, useStore, type Settings } from "../store/store";
+import { InstallGuideContent, isNativeApp } from "../ui/InstallGuide";
 import { toast } from "../ui/Toast";
 import { streakOf } from "./Today";
 
@@ -205,6 +206,13 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
             </button>
           </div>
         </section>
+
+        {!isNativeApp() && (
+          <section className="panel panel-install">
+            <h3 className="eyebrow">手机客户端与安装指引</h3>
+            <InstallGuideContent compact />
+          </section>
+        )}
       </div>
     </div>
   );

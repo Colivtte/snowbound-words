@@ -1,4 +1,4 @@
-import { BookOpen, ChevronLeft, ChevronRight, Compass, Github, Headphones, Keyboard, Moon, Search, Snowflake, Sun, User } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Compass, Github, Headphones, Keyboard, Moon, Search, Smartphone, Snowflake, Sun, User } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AtlasContext, useAtlas, useEntry } from "./atlas/context";
 import { loadOpenAtlas, loadPrivateAtlas } from "./atlas/data";
@@ -16,6 +16,7 @@ import { cue } from "./lib/sound";
 import { store, useStore } from "./store/store";
 import { EntryView } from "./ui/EntryView";
 import { AmbienceController, AmbiencePicker } from "./ui/Ambience";
+import { InstallGuideSheet, isNativeApp } from "./ui/InstallGuide";
 import { Logo } from "./ui/Logo";
 import { Palette } from "./ui/Palette";
 import { Sheet } from "./ui/Sheet";
@@ -102,7 +103,9 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
   const onboarded = useStore((s) => s.settings.onboarded);
   const theme = useStore((s) => s.settings.theme);
   const [palette, setPalette] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
   const [splash, setSplash] = useState(shouldShowSplash);
+  const nativeApp = isNativeApp();
   const focus = route.page === "learn";
 
   useEffect(() => {
@@ -122,6 +125,7 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
   }, [focus]);
 
   useEffect(() => {
+    setInstallOpen(false);
     if (!word) window.scrollTo({ top: 0 });
   }, [route.page]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -163,6 +167,16 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
             <button className="icon-btn" onClick={() => store.settings({ theme: dark ? "light" : "dark" })} aria-label={dark ? "切换到浅色" : "切换到深色"}>
               {dark ? <Sun size={19} /> : <Moon size={19} />}
             </button>
+            {!nativeApp && (
+              <button
+                className="icon-btn"
+                onClick={() => setInstallOpen(true)}
+                aria-label="下载手机客户端"
+                title="下载安卓 App / 添加到手机桌面"
+              >
+                <Smartphone size={18} />
+              </button>
+            )}
             <a className="icon-btn hide-sm" href="#/about" aria-label="关于与开源" title="关于与开源">
               <Github size={19} />
             </a>
@@ -185,6 +199,14 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
           <Logo compact />
           <p>
             剧情原声与词汇手札 · 基于 Word Atlas 开源项目 · <a href="#/about">关于</a>
+            {!nativeApp && (
+              <>
+                {" · "}
+                <button className="footer-link-btn" onClick={() => setInstallOpen(true)}>
+                  下载安卓客户端
+                </button>
+              </>
+            )}
           </p>
         </footer>
       )}
@@ -202,6 +224,7 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
 
       <WordSheet id={word} />
       <Palette open={palette} onClose={() => setPalette(false)} />
+      {!nativeApp && <InstallGuideSheet open={installOpen} onClose={() => setInstallOpen(false)} />}
       {!onboarded && route.page !== "about" && !splash && <Onboarding />}
       {splash && <Splash onDone={() => setSplash(false)} />}
       <Toasts />
