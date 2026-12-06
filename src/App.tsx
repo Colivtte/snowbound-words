@@ -244,6 +244,11 @@ function WordSheet({ id }: { id: string | null }) {
   useEffect(() => {
     if (opened && store.get().settings.sfx) void cue("page");
   }, [opened]);
+  useEffect(() => {
+    if (!id) return;
+    const sheet = document.querySelector<HTMLElement>(".sheet");
+    if (sheet) sheet.scrollTop = 0;
+  }, [id]);
   const { entry, error } = useEntry(id);
   const ref = id ? atlas.byId.get(id) : undefined;
   const neighbor = useCallback(

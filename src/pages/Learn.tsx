@@ -57,6 +57,11 @@ export function Learn() {
 function Runner({ session }: { session: ActiveSession }) {
   const step = session.steps[session.index];
   const total = session.steps.length;
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const raf = requestAnimationFrame(() => window.scrollTo(0, 0));
+    return () => cancelAnimationFrame(raf);
+  }, [session.id, session.index]);
   const exit = () => {
     stopAudio();
     go({ page: "today" });
@@ -110,7 +115,7 @@ function Intro({ step }: { step: Step }) {
       </p>
       <EntryView entry={entry} mode="intro" />
       <footer className="learn-actions">
-        <button className="btn btn-primary btn-xl" onClick={next} autoFocus>
+        <button className="btn btn-primary btn-xl" onClick={next}>
           认识了 <ArrowRight size={20} />
         </button>
         <span className="hint-keys">
@@ -369,6 +374,7 @@ function Feedback({ entry, refw, correct, onNext }: { entry: Entry; refw: WordRe
 function Summary({ session }: { session: ActiveSession }) {
   const atlas = useAtlas();
   useEffect(() => {
+    window.scrollTo(0, 0);
     if (store.get().settings.sfx) void cue("complete");
   }, []);
   const stats = sessionStats(session);
