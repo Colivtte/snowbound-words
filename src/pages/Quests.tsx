@@ -31,7 +31,10 @@ import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 
 type DisplayMode = "bilingual" | "en" | "zh";
+type PendingPlay = { questId: string; step: number; from: "first" | "last" };
+
 const RATES = [0.75, 1, 1.25, 1.5] as const;
+const AUTO_ADVANCE_KEY = "word-atlas:quest-auto-advance";
 const CEFR_FILTERS = [
   { label: "全部", min: 0 },
   { label: "B1+", min: 2 },
@@ -39,6 +42,32 @@ const CEFR_FILTERS = [
   { label: "C1+", min: 4 },
   { label: "关闭", min: 99 },
 ] as const;
+
+/** Reuse one unlocked HTMLAudioElement across lines, steps, and episodes so mobile browsers keep autoplay alive. */
+let sharedQuestAudio: HTMLAudioElement | null = null;
+let pendingQuestPlay: PendingPlay | null = null;
+
+function getQuestAudio(): HTMLAudioElement {
+  if (!sharedQuestAudio) {
+    sharedQuestAudio = new Audio();
+    sharedQuestAudio.preload = "auto";
+  }
+  return sharedQuestAudio;
+}
+
+function readAutoAdvance(): boolean {
+  try {
+    const raw = localStorage.getItem(AUTO_ADVANCE_KEY);
+    return raw === null ? true : raw === "1";
+  } catch {
+    return true;
+  }
+}
+
+function getPlayableLines(step: QuestStep | null | undefined, voicedOnly: boolean): QuestLine[] {
+  if (!step) return [];
+  return step.lines.filter((l) => l.kind === "dialogue" && (voicedOnly ? !!l.audioUrl : !!(l.audioUrl || l.en)));
+}
 
 export function QuestsPage({ route }: { route: Extract<Route, { page: "quests" }> }) {
   const [index, setIndex] = useState<QuestIndex | null>(null);
@@ -66,7 +95,14 @@ export function QuestsPage({ route }: { route: Extract<Route, { page: "quests" }
   }
 
   if (route.id) {
-    return <QuestReaderView questId={route.id} initialStep={route.step} focusLineId={route.line} />;
+    return (
+      <QuestReaderView
+        questId={route.id}
+        quests={index.quests}
+        initialStep={route.step}
+        focusLineId={route.line}
+      />
+    );
   }
 
   return <QuestListView index={index} />;
@@ -285,10 +321,12 @@ function QuestListView({ index }: { index: QuestIndex }) {
 
 function QuestReaderView({
   questId,
+  quests,
   initialStep,
   focusLineId,
 }: {
   questId: string;
+  quests: QuestIndex["quests"];
   initialStep?: number;
   focusLineId?: string;
 }) {
@@ -302,6 +340,7 @@ function QuestReaderView({
   const [displayMode, setDisplayMode] = useState<DisplayMode>("bilingual");
   const [minCefr, setMinCefr] = useState<number>(2); // default B1+
   const [voicedOnly, setVoicedOnly] = useState<boolean>(false);
+  const [autoAdvance, setAutoAdvance] = useState<boolean>(readAutoAdvance);
   const [peekedLines, setPeekedLines] = useState<Record<string, boolean>>({});
   const [stepSheetOpen, setStepSheetOpen] = useState(false);
   const [vocabSheetOpen, setVocabSheetOpen] = useState(false);
@@ -315,16 +354,61 @@ function QuestReaderView({
   const rate = RATES[rateIdx];
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playSeqRef = useRef(0);
+  const pendingPlayRef = useRef<PendingPlay | null>(null);
+  const isPlayingRef = useRef(isPlaying);
   const continuousRef = useRef(continuous);
   const repeatOneRef = useRef(repeatOne);
+  const autoAdvanceRef = useRef(autoAdvance);
+  const voicedOnlyRef = useRef(voicedOnly);
   const rateRef = useRef(rate);
+  isPlayingRef.current = isPlaying;
   continuousRef.current = continuous;
   repeatOneRef.current = repeatOne;
+  autoAdvanceRef.current = autoAdvance;
+  voicedOnlyRef.current = voicedOnly;
   rateRef.current = rate;
 
+  const { prevQuest, nextQuest } = useMemo(() => {
+    const idx = quests.findIndex((q) => q.id === questId);
+    return {
+      prevQuest: idx > 0 ? quests[idx - 1] : null,
+      nextQuest: idx >= 0 && idx < quests.length - 1 ? quests[idx + 1] : null,
+    };
+  }, [quests, questId]);
+
+  const toggleAutoAdvance = useCallback(() => {
+    setAutoAdvance((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(AUTO_ADVANCE_KEY, next ? "1" : "0");
+      } catch {
+        /* ignore storage failures */
+      }
+      toast(next ? "已开启自动连播下一节 / 下一集" : "已关闭自动跳转下一节");
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
-    loadQuest(questId).then(setQuest, (e: Error) => setError(e.message));
-  }, [questId]);
+    let live = true;
+    setError(null);
+    setQuest(null);
+    setPlayingLineId(null);
+    setPeekedLines({});
+    setStepIndex(initialStep ?? 1);
+    loadQuest(questId).then(
+      (data) => {
+        if (live) setQuest(data);
+      },
+      (e: Error) => {
+        if (live) setError(e.message);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [questId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (initialStep && initialStep !== stepIndex) {
@@ -333,21 +417,22 @@ function QuestReaderView({
   }, [initialStep]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const currentStep = useMemo(() => {
-    if (!quest) return null;
+    if (!quest || quest.id !== questId) return null;
     return quest.steps.find((s) => s.index === stepIndex) ?? quest.steps[0] ?? null;
-  }, [quest, stepIndex]);
+  }, [quest, questId, stepIndex]);
 
   const visibleLines = useMemo(() => {
     if (!currentStep) return [];
     return voicedOnly ? currentStep.lines.filter((l) => !!l.audioUrl) : currentStep.lines;
   }, [currentStep, voicedOnly]);
 
-  const playableLines = useMemo(() => {
-    if (!currentStep) return [];
-    return currentStep.lines.filter((l) => l.kind === "dialogue" && (l.audioUrl || l.en));
-  }, [currentStep]);
+  const playableLines = useMemo(
+    () => getPlayableLines(currentStep, voicedOnly),
+    [currentStep, voicedOnly],
+  );
 
   const stopPlayback = useCallback(() => {
+    playSeqRef.current++;
     if (audioRef.current) {
       audioRef.current.onended = null;
       audioRef.current.onerror = null;
@@ -368,6 +453,12 @@ function QuestReaderView({
     }
   }, [rate]);
 
+  // Keep the active step tab centered in the horizontal step strip
+  useEffect(() => {
+    const tab = document.querySelector<HTMLElement>(`.q-step-tab[data-step="${stepIndex}"]`);
+    tab?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+  }, [stepIndex, questId]);
+
   // Scroll to focused line from search / EntryView deep link
   useEffect(() => {
     if (!focusLineId || !quest) return;
@@ -382,11 +473,51 @@ function QuestReaderView({
     return () => window.clearTimeout(timer);
   }, [focusLineId, quest, stepIndex]);
 
+  const switchStep = useCallback(
+    (idx: number, opts?: { autoPlay?: boolean; from?: "first" | "last" }) => {
+      const shouldAutoPlay = opts?.autoPlay ?? isPlayingRef.current;
+      stopPlayback();
+      setPlayingLineId(null);
+      setPeekedLines({});
+      if (shouldAutoPlay) {
+        pendingPlayRef.current = { questId, step: idx, from: opts?.from ?? "first" };
+      } else {
+        pendingPlayRef.current = null;
+      }
+      setStepIndex(idx);
+      go({ page: "quests", id: questId, step: idx }, null, true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    [questId, stopPlayback],
+  );
+
+  const switchQuest = useCallback(
+    (targetQuestId: string, opts?: { autoPlay?: boolean; step?: number; from?: "first" | "last" }) => {
+      const targetStep = opts?.step ?? 1;
+      const shouldAutoPlay = opts?.autoPlay ?? (isPlayingRef.current || continuousRef.current);
+      stopPlayback();
+      setPlayingLineId(null);
+      setPeekedLines({});
+      if (shouldAutoPlay) {
+        const pending: PendingPlay = { questId: targetQuestId, step: targetStep, from: opts?.from ?? "first" };
+        pendingPlayRef.current = pending;
+        pendingQuestPlay = pending;
+      } else {
+        pendingPlayRef.current = null;
+        pendingQuestPlay = null;
+      }
+      go({ page: "quests", id: targetQuestId, step: targetStep });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    [stopPlayback],
+  );
+
   const playLine = useCallback(
     (line: QuestLine, autoContinue: boolean) => {
       stopAudio(); // stop any Word Atlas word audio
       stopPlayback();
 
+      const seq = ++playSeqRef.current;
       setPlayingLineId(line.id);
       setContinuous(autoContinue);
       continuousRef.current = autoContinue;
@@ -397,6 +528,7 @@ function QuestReaderView({
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
 
       const onFinish = () => {
+        if (seq !== playSeqRef.current) return;
         if (repeatOneRef.current) {
           playLine(line, continuousRef.current);
           return;
@@ -408,12 +540,30 @@ function QuestReaderView({
             playLine(next, true);
             return;
           }
+          // Reached end of current step: auto-advance to next playable step or next episode
+          if (autoAdvanceRef.current && quest && currentStep) {
+            const nextStep = quest.steps.find(
+              (s) => s.index > currentStep.index && getPlayableLines(s, voicedOnlyRef.current).length > 0,
+            );
+            if (nextStep) {
+              toast(`自动进入步骤 ${nextStep.index} · ${nextStep.titleZh}`);
+              switchStep(nextStep.index, { autoPlay: true, from: "first" });
+              return;
+            }
+            if (nextQuest) {
+              toast(`自动进入下一集 · ${nextQuest.titleZh}`);
+              switchQuest(nextQuest.id, { autoPlay: true, step: 1, from: "first" });
+              return;
+            }
+            toast("本系列全部剧情已播放完毕");
+          }
         }
         duck(false);
         setIsPlaying(false);
       };
 
       const speakFallback = () => {
+        if (seq !== playSeqRef.current) return;
         if (!("speechSynthesis" in window)) {
           onFinish();
           return;
@@ -423,6 +573,7 @@ function QuestReaderView({
         u.rate = rateRef.current;
         u.onend = () => onFinish();
         u.onerror = () => {
+          if (seq !== playSeqRef.current) return;
           duck(false);
           setIsPlaying(false);
         };
@@ -430,24 +581,62 @@ function QuestReaderView({
       };
 
       if (line.audioUrl) {
-        const audio = new Audio(line.audioUrl);
+        const audio = getQuestAudio();
+        audio.onended = null;
+        audio.onerror = null;
+        audio.src = line.audioUrl;
         audio.playbackRate = rateRef.current;
         audioRef.current = audio;
         audio.onended = () => onFinish();
         audio.onerror = () => {
+          if (seq !== playSeqRef.current) return;
           audioRef.current = null;
           speakFallback();
         };
-        audio.play().catch(() => {
+        audio.play().catch((err: unknown) => {
+          if (seq !== playSeqRef.current) return;
           audioRef.current = null;
+          if (err instanceof DOMException && err.name === "NotAllowedError") {
+            duck(false);
+            setIsPlaying(false);
+            return;
+          }
           speakFallback();
         });
       } else {
         speakFallback();
       }
     },
-    [playableLines, stopPlayback],
+    [playableLines, quest, currentStep, nextQuest, stopPlayback, switchStep, switchQuest],
   );
+
+  // Execute pending auto-play once the target step or newly loaded episode is ready
+  useEffect(() => {
+    const pending = pendingPlayRef.current ?? pendingQuestPlay;
+    if (!pending || !quest || quest.id !== pending.questId || !currentStep) return;
+    if (pending.step > 0 && currentStep.index !== pending.step) {
+      // Handle jumping to the last step of a previous episode (step === -1) or out-of-range
+      if (pending.step <= quest.steps.length) return;
+    }
+
+    pendingPlayRef.current = null;
+    pendingQuestPlay = null;
+
+    if (playableLines.length > 0) {
+      const target = pending.from === "last" ? playableLines[playableLines.length - 1] : playableLines[0];
+      playLine(target, true);
+      return;
+    }
+
+    // If the landed step has no playable lines (e.g. voicedOnly mode), advance to the first playable step
+    const fallbackStep =
+      pending.from === "last"
+        ? [...quest.steps].reverse().find((s) => getPlayableLines(s, voicedOnly).length > 0)
+        : quest.steps.find((s) => getPlayableLines(s, voicedOnly).length > 0);
+    if (fallbackStep && fallbackStep.index !== currentStep.index) {
+      switchStep(fallbackStep.index, { autoPlay: true, from: pending.from });
+    }
+  }, [quest, currentStep, playableLines, voicedOnly, playLine, switchStep]);
 
   const togglePlayPause = useCallback(() => {
     if (isPlaying) {
@@ -481,23 +670,40 @@ function QuestReaderView({
 
   const playNeighbor = useCallback(
     (delta: number) => {
-      if (!playableLines.length) return;
+      if (!quest || !currentStep) return;
       const idx = playableLines.findIndex((l) => l.id === playingLineId);
-      const nextIdx = idx === -1 ? 0 : Math.max(0, Math.min(playableLines.length - 1, idx + delta));
-      const target = playableLines[nextIdx];
-      if (target) playLine(target, true);
+      if (idx === -1) {
+        const first = playableLines[0];
+        if (first) playLine(first, true);
+        return;
+      }
+      const nextIdx = idx + delta;
+      if (nextIdx >= 0 && nextIdx < playableLines.length) {
+        playLine(playableLines[nextIdx], true);
+        return;
+      }
+      if (delta > 0) {
+        const nextStep = quest.steps.find(
+          (s) => s.index > currentStep.index && getPlayableLines(s, voicedOnly).length > 0,
+        );
+        if (nextStep) {
+          switchStep(nextStep.index, { autoPlay: true, from: "first" });
+        } else if (nextQuest) {
+          switchQuest(nextQuest.id, { autoPlay: true, step: 1, from: "first" });
+        }
+      } else if (delta < 0) {
+        const prevStep = [...quest.steps]
+          .reverse()
+          .find((s) => s.index < currentStep.index && getPlayableLines(s, voicedOnly).length > 0);
+        if (prevStep) {
+          switchStep(prevStep.index, { autoPlay: true, from: "last" });
+        } else if (prevQuest) {
+          switchQuest(prevQuest.id, { autoPlay: true, step: prevQuest.stats.steps, from: "last" });
+        }
+      }
     },
-    [playableLines, playingLineId, playLine],
+    [quest, currentStep, playableLines, playingLineId, voicedOnly, nextQuest, prevQuest, playLine, switchStep, switchQuest],
   );
-
-  const switchStep = (idx: number) => {
-    stopPlayback();
-    setPlayingLineId(null);
-    setPeekedLines({});
-    setStepIndex(idx);
-    go({ page: "quests", id: questId, step: idx }, null, true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
 
   // Unique matched words in current step
   const stepVocabIds = useMemo(() => {
@@ -549,6 +755,8 @@ function QuestReaderView({
           <button
             className="btn btn-ghost q-back-btn"
             onClick={() => {
+              pendingPlayRef.current = null;
+              pendingQuestPlay = null;
               stopPlayback();
               go({ page: "quests" });
             }}
@@ -585,13 +793,23 @@ function QuestReaderView({
             ))}
           </div>
 
-          <button
-            className={`q-pill ${voicedOnly ? "is-on" : ""}`}
-            onClick={() => setVoicedOnly((v) => !v)}
-            aria-pressed={voicedOnly}
-          >
-            <Volume2 size={13} /> 仅看有配音
-          </button>
+          <div className="q-filter-group">
+            <button
+              className={`q-pill ${autoAdvance ? "is-on" : ""}`}
+              onClick={toggleAutoAdvance}
+              aria-pressed={autoAdvance}
+              title="本节播完后自动跳转下一节或下一集并继续播放"
+            >
+              <SkipForward size={13} /> 自动连播下节
+            </button>
+            <button
+              className={`q-pill ${voicedOnly ? "is-on" : ""}`}
+              onClick={() => setVoicedOnly((v) => !v)}
+              aria-pressed={voicedOnly}
+            >
+              <Volume2 size={13} /> 仅看有配音
+            </button>
+          </div>
         </div>
 
         {/* Horizontal step tabs */}
@@ -599,6 +817,7 @@ function QuestReaderView({
           {quest.steps.map((s) => (
             <button
               key={s.index}
+              data-step={s.index}
               role="tab"
               aria-selected={s.index === currentStep.index}
               className={`q-step-tab ${s.index === currentStep.index ? "is-on" : ""}`}
@@ -727,25 +946,51 @@ function QuestReaderView({
         })}
       </ol>
 
-      {/* Step prev / next footer */}
+      {/* Step / episode prev & next footer */}
       <div className="q-step-nav-foot">
-        <button
-          className="btn btn-ghost"
-          disabled={currentStep.index <= 1}
-          onClick={() => switchStep(currentStep.index - 1)}
-        >
-          ← 上一步骤
-        </button>
+        {currentStep.index > 1 ? (
+          <button
+            className="btn btn-ghost"
+            onClick={() => switchStep(currentStep.index - 1)}
+          >
+            ← 上一步骤
+          </button>
+        ) : prevQuest ? (
+          <button
+            className="btn btn-ghost q-ep-nav-btn"
+            onClick={() => switchQuest(prevQuest.id, { step: 1, autoPlay: isPlaying || continuous })}
+            title={`上一集：${prevQuest.titleZh}`}
+          >
+            ← 上一集 · {prevQuest.titleZh}
+          </button>
+        ) : (
+          <button className="btn btn-ghost" disabled>
+            ← 上一步骤
+          </button>
+        )}
         <span className="q-step-nav-info">
           步骤 {currentStep.index} / {quest.steps.length}
         </span>
-        <button
-          className="btn btn-primary"
-          disabled={currentStep.index >= quest.steps.length}
-          onClick={() => switchStep(currentStep.index + 1)}
-        >
-          下一步骤 →
-        </button>
+        {currentStep.index < quest.steps.length ? (
+          <button
+            className="btn btn-primary"
+            onClick={() => switchStep(currentStep.index + 1)}
+          >
+            下一步骤 →
+          </button>
+        ) : nextQuest ? (
+          <button
+            className="btn btn-primary q-ep-nav-btn"
+            onClick={() => switchQuest(nextQuest.id, { step: 1, autoPlay: true })}
+            title={`跳转到下一集《${nextQuest.titleZh}》并自动播放`}
+          >
+            下一集 · {nextQuest.titleZh} →
+          </button>
+        ) : (
+          <button className="btn btn-primary" disabled>
+            已到最终章
+          </button>
+        )}
       </div>
 
       {/* Floating bottom dock (bilingual toggle + step/vocab buttons + continuous audio bar) */}
@@ -787,7 +1032,7 @@ function QuestReaderView({
             <b>{activeLine ? `${activeLine.speakerZh || activeLine.speakerEn}` : currentStep.titleZh}</b>
             <small>
               {activeLine
-                ? `第 ${activeLinePos}/${playableLines.length} 句${continuous ? " · 连播中" : ""}`
+                ? `第 ${activeLinePos}/${playableLines.length} 句${continuous ? (autoAdvance ? " · 自动连播" : " · 本节连播") : ""}`
                 : `${playableLines.length} 句可播放`}
             </small>
           </div>
@@ -861,6 +1106,24 @@ function QuestReaderView({
                 </button>
               </li>
             ))}
+            {nextQuest && (
+              <li>
+                <button
+                  className="q-step-sheet-item q-step-sheet-next"
+                  onClick={() => {
+                    setStepSheetOpen(false);
+                    switchQuest(nextQuest.id, { step: 1, autoPlay: true });
+                  }}
+                >
+                  <span className="q-step-num">NEXT</span>
+                  <div className="q-step-sheet-text">
+                    <b>下一集 · {nextQuest.titleZh}</b>
+                    <small lang="en">{nextQuest.titleEn}</small>
+                  </div>
+                  <span className="chip chip-ochre">自动连播 →</span>
+                </button>
+              </li>
+            )}
           </ol>
         </div>
       </Sheet>
