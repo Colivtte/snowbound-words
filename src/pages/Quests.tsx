@@ -21,9 +21,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtlas } from "../atlas/context";
 import { stopAudio } from "../lib/audio";
 import { clearQuestMediaSession, setQuestMediaSession } from "../lib/mediaSession";
-import { prefetchAudioUrl, resolvePlayableAudioUrl, unlockAudioElement } from "../lib/oggAudio";
+import {
+  decodeOggToAudioBuffer,
+  isOggUrl,
+  prefetchOggUrl,
+  startAudioBufferPlayback,
+  SUPPORTS_NATIVE_OGG,
+  type BufferPlaybackHandle,
+} from "../lib/oggAudio";
 import { go, openWord, type Route } from "../lib/router";
-import { duck } from "../lib/sound";
+import { duck, getAudioContext } from "../lib/sound";
 import { loadQuest, loadQuestIndex } from "../quests/data";
 import type { QuestData, QuestIndex, QuestLine, QuestStep, QuestWordMatch } from "../quests/types";
 import { buildSession } from "../store/session";
@@ -356,6 +363,7 @@ function QuestReaderView({
   const rate = RATES[rateIdx];
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const bufferHandleRef = useRef<BufferPlaybackHandle | null>(null);
   const ttsWatchdogRef = useRef<number | null>(null);
   const playSeqRef = useRef(0);
   const pendingPlayRef = useRef<PendingPlay | null>(null);
@@ -440,6 +448,10 @@ function QuestReaderView({
       window.clearTimeout(ttsWatchdogRef.current);
       ttsWatchdogRef.current = null;
     }
+    if (bufferHandleRef.current) {
+      bufferHandleRef.current.stop();
+      bufferHandleRef.current = null;
+    }
     if (audioRef.current) {
       audioRef.current.onended = null;
       audioRef.current.onerror = null;
@@ -459,10 +471,13 @@ function QuestReaderView({
     [stopPlayback],
   );
 
-  // Update playback rate live
+  // Update playback rate live for both HTMLAudioElement and Web Audio buffer playback
   useEffect(() => {
     if (audioRef.current) {
       audioRef.current.playbackRate = rate;
+    }
+    if (bufferHandleRef.current) {
+      bufferHandleRef.current.setRate(rate);
     }
   }, [rate]);
 
@@ -489,7 +504,7 @@ function QuestReaderView({
   const switchStep = useCallback(
     (idx: number, opts?: { autoPlay?: boolean; from?: "first" | "last" }) => {
       const shouldAutoPlay = opts?.autoPlay ?? (isPlayingRef.current || continuousRef.current);
-      if (shouldAutoPlay) unlockAudioElement(getQuestAudio());
+      if (shouldAutoPlay) getAudioContext();
       stopPlayback();
       setPlayingLineId(null);
       setPeekedLines({});
@@ -509,7 +524,7 @@ function QuestReaderView({
     (targetQuestId: string, opts?: { autoPlay?: boolean; step?: number; from?: "first" | "last" }) => {
       const targetStep = opts?.step ?? 1;
       const shouldAutoPlay = opts?.autoPlay ?? (isPlayingRef.current || continuousRef.current);
-      if (shouldAutoPlay) unlockAudioElement(getQuestAudio());
+      if (shouldAutoPlay) getAudioContext();
       stopPlayback();
       setPlayingLineId(null);
       setPeekedLines({});
@@ -540,8 +555,8 @@ function QuestReaderView({
 
   const playLine = useCallback(
     (line: QuestLine, autoContinue: boolean) => {
-      const audio = getQuestAudio();
-      unlockAudioElement(audio);
+      // Unlock shared Web Audio synchronously inside user gesture (critical for iPhone Safari!)
+      getAudioContext();
       stopAudio(); // stop any Word Atlas word audio
       stopPlayback();
 
@@ -555,19 +570,19 @@ function QuestReaderView({
       const el = document.getElementById(`line-${line.id}`);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
 
-      // Prefetch & decode the next line on Safari/iOS while current line plays
+      // Prefetch & WASM-decode the next OGG line on Safari/iOS while current line plays
       if (autoContinue) {
         const curLines = latestRef.current.playableLines;
         const curIdx = curLines.findIndex((x) => x.id === line.id);
         const upcoming = curIdx >= 0 ? curLines[curIdx + 1] : undefined;
         if (upcoming?.audioUrl) {
-          prefetchAudioUrl(upcoming.audioUrl);
+          prefetchOggUrl(upcoming.audioUrl);
         } else if (latestRef.current.quest && latestRef.current.currentStep) {
           const nextStep = latestRef.current.quest.steps.find(
             (s) => s.index > latestRef.current.currentStep!.index && getPlayableLines(s, voicedOnlyRef.current).length > 0,
           );
           const firstNext = nextStep ? getPlayableLines(nextStep, voicedOnlyRef.current)[0] : undefined;
-          prefetchAudioUrl(firstNext?.audioUrl);
+          prefetchOggUrl(firstNext?.audioUrl);
         }
       }
 
@@ -643,7 +658,6 @@ function QuestReaderView({
             setIsPlaying(false);
           }
         };
-        // Watchdog in case iOS Safari drops onend for an unvoiced TTS line
         const maxMs = Math.max(4500, Math.round((line.en.length * 135) / Math.max(0.75, rateRef.current)));
         ttsWatchdogRef.current = window.setTimeout(() => {
           if (seq === playSeqRef.current) onFinish();
@@ -651,39 +665,64 @@ function QuestReaderView({
         synth.speak(u);
       };
 
-      if (line.audioUrl) {
-        audioRef.current = audio;
-        void resolvePlayableAudioUrl(line.audioUrl)
-          .then((playableUrl) => {
+      const playViaWasmWebAudio = (url: string) => {
+        void decodeOggToAudioBuffer(url)
+          .then((buffer) => {
             if (seq !== playSeqRef.current) return;
-            audio.onended = null;
-            audio.onerror = null;
-            audio.src = playableUrl;
-            audio.playbackRate = rateRef.current;
-            audioRef.current = audio;
-            audio.onended = () => onFinish();
-            audio.onerror = () => {
-              if (seq !== playSeqRef.current) return;
-              audioRef.current = null;
-              speakFallback();
-            };
-            return audio.play().catch((err: unknown) => {
-              if (seq !== playSeqRef.current) return;
-              audioRef.current = null;
-              if (err instanceof DOMException && err.name === "NotAllowedError") {
-                duck(false);
-                setIsPlaying(false);
-                toast("请轻点播放按钮以继续收听");
-                return;
-              }
-              speakFallback();
+            bufferHandleRef.current = startAudioBufferPlayback(buffer, rateRef.current, () => {
+              bufferHandleRef.current = null;
+              onFinish();
             });
           })
           .catch(() => {
             if (seq !== playSeqRef.current) return;
-            audioRef.current = null;
+            toast("原声加载失败，请检查网络连接");
             speakFallback();
           });
+      };
+
+      if (line.audioUrl) {
+        if (!SUPPORTS_NATIVE_OGG && isOggUrl(line.audioUrl)) {
+          // iPhone / iPad / Safari: decode .ogg in WASM and play via unlocked shared AudioContext
+          playViaWasmWebAudio(line.audioUrl);
+        } else {
+          // Android / Desktop Chrome/Edge/Firefox: synchronous native <audio> play (preserves gesture token!)
+          const audio = getQuestAudio();
+          audio.onended = null;
+          audio.onerror = null;
+          audio.src = line.audioUrl;
+          audio.playbackRate = rateRef.current;
+          audioRef.current = audio;
+          let fallbackTriggered = false;
+          const handleNativeFailure = () => {
+            if (fallbackTriggered || seq !== playSeqRef.current) return;
+            fallbackTriggered = true;
+            audio.onended = null;
+            audio.onerror = null;
+            audioRef.current = null;
+            if (isOggUrl(line.audioUrl!)) {
+              playViaWasmWebAudio(line.audioUrl!);
+            } else {
+              speakFallback();
+            }
+          };
+          audio.onended = () => onFinish();
+          audio.onerror = handleNativeFailure;
+          audio.play().catch((err: unknown) => {
+            if (seq !== playSeqRef.current) return;
+            if (err instanceof DOMException && err.name === "NotAllowedError") {
+              fallbackTriggered = true;
+              audio.onended = null;
+              audio.onerror = null;
+              audioRef.current = null;
+              duck(false);
+              setIsPlaying(false);
+              toast("请轻点播放按钮以继续收听");
+              return;
+            }
+            handleNativeFailure();
+          });
+        }
       } else {
         speakFallback();
       }
@@ -719,8 +758,11 @@ function QuestReaderView({
   }, [quest, currentStep, stepIndex, playableLines, voicedOnly, playLine, switchStep]);
 
   const togglePlayPause = useCallback(() => {
+    getAudioContext();
     if (isPlaying) {
-      if (audioRef.current) {
+      if (bufferHandleRef.current) {
+        bufferHandleRef.current.pause();
+      } else if (audioRef.current) {
         audioRef.current.pause();
       } else if ("speechSynthesis" in window) {
         window.speechSynthesis.cancel();
@@ -730,7 +772,17 @@ function QuestReaderView({
       return;
     }
 
-    // Resume paused audio if still on same line; always keep continuous mode active from dock play
+    // Resume paused Web Audio buffer (iOS/Safari)
+    if (bufferHandleRef.current && bufferHandleRef.current.isPaused()) {
+      setContinuous(true);
+      continuousRef.current = true;
+      duck(true);
+      bufferHandleRef.current.resume(rate);
+      setIsPlaying(true);
+      return;
+    }
+
+    // Resume paused native <audio> (Android/Desktop)
     if (audioRef.current && playingLineId && audioRef.current.currentTime > 0 && !audioRef.current.ended) {
       setContinuous(true);
       continuousRef.current = true;

@@ -1,16 +1,15 @@
-import { resolvePlayableAudioUrl, unlockAudioElement } from "./oggAudio";
-import { duck } from "./sound";
+import {
+  decodeOggToAudioBuffer,
+  isOggUrl,
+  startAudioBufferPlayback,
+  SUPPORTS_NATIVE_OGG,
+  type BufferPlaybackHandle,
+} from "./oggAudio";
+import { duck, getAudioContext } from "./sound";
 
 let current: HTMLAudioElement | null = null;
+let currentBuf: BufferPlaybackHandle | null = null;
 let token = 0;
-
-function getSharedWordAudio(): HTMLAudioElement {
-  if (!current) {
-    current = new Audio();
-    current.preload = "auto";
-  }
-  return current;
-}
 
 export function stopAudio() {
   token++;
@@ -19,6 +18,11 @@ export function stopAudio() {
     current.onpause = null;
     current.onerror = null;
     current.pause();
+    current = null;
+  }
+  if (currentBuf) {
+    currentBuf.stop();
+    currentBuf = null;
   }
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 }
@@ -33,26 +37,59 @@ export async function play(url: string | null | undefined, text: string, accent:
   }
 }
 
+async function playOggViaWebAudio(url: string, rate: number, mine: number): Promise<boolean> {
+  const buf = await decodeOggToAudioBuffer(url);
+  if (mine !== token) return true;
+  await new Promise<void>((resolve) => {
+    currentBuf = startAudioBufferPlayback(buf, rate, () => {
+      currentBuf = null;
+      resolve();
+    });
+  });
+  return true;
+}
+
 async function speak(url: string | null | undefined, text: string, accent: "uk" | "us", rate: number) {
   stopAudio();
   const mine = ++token;
+  // Unlock shared Web Audio synchronously inside user gesture for iOS Safari
+  getAudioContext();
+
   if (url) {
-    const a = getSharedWordAudio();
-    unlockAudioElement(a);
-    try {
-      const playableUrl = await resolvePlayableAudioUrl(url);
-      if (mine !== token) return "stopped" as const;
-      a.src = playableUrl;
+    if (!SUPPORTS_NATIVE_OGG && isOggUrl(url)) {
+      try {
+        await playOggViaWebAudio(url, rate, mine);
+        return mine === token ? ("recorded" as const) : ("stopped" as const);
+      } catch {
+        if (mine !== token) return "stopped" as const;
+      }
+    } else {
+      const a = new Audio(url);
       a.playbackRate = rate;
-      await a.play();
-      await new Promise<void>((r) => {
-        a.onended = () => r();
-        a.onpause = () => r();
-        a.onerror = () => r();
-      });
-      return "recorded" as const;
-    } catch {
-      if (mine !== token) return "stopped" as const;
+      current = a;
+      try {
+        await a.play();
+        await new Promise<void>((r) => {
+          a.onended = () => r();
+          a.onpause = () => r();
+          a.onerror = () => r();
+        });
+        if (a.error && isOggUrl(url) && mine === token) {
+          await playOggViaWebAudio(url, rate, mine);
+        }
+        return "recorded" as const;
+      } catch {
+        if (mine !== token) return "stopped" as const;
+        current = null;
+        if (isOggUrl(url)) {
+          try {
+            await playOggViaWebAudio(url, rate, mine);
+            return "recorded" as const;
+          } catch {
+            if (mine !== token) return "stopped" as const;
+          }
+        }
+      }
     }
   }
   if (!("speechSynthesis" in window)) return "unsupported" as const;

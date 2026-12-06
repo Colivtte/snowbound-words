@@ -4,7 +4,7 @@ import { setAmbienceMediaSession } from "./mediaSession";
  * Sound design: short UI cues and looping ambience, played through Web Audio so
  * loops are gapless and the ambience can duck under pronunciations.
  */
-const BASE = `${import.meta.env.BASE_URL}sfx/`;
+const BASE = `${import.meta.env?.BASE_URL ?? "/"}sfx/`;
 
 export type Cue = "correct" | "wrong" | "flip" | "page" | "complete" | "streak" | "start" | "tap" | "key" | "twinkle" | "fly" | "ignite";
 export const AMBIENCE = [
@@ -40,7 +40,17 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 const buffers = new Map<string, Promise<AudioBuffer | null>>();
 
-function audio() {
+/** Shared Web Audio context; sets iOS 16.4+ playback audioSession so voiceovers play even in silent mode. */
+export function getAudioContext(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const nav = navigator as Navigator & { audioSession?: { type: string } };
+    if (nav.audioSession && nav.audioSession.type !== "playback") {
+      nav.audioSession.type = "playback";
+    }
+  } catch {
+    /* ignore browsers without audioSession */
+  }
   if (!ctx) {
     const C = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!C) return null;
@@ -48,8 +58,25 @@ function audio() {
     master = ctx.createGain();
     master.connect(ctx.destination);
   }
-  if (ctx.state === "suspended") void ctx.resume();
+  // On iOS Safari, state can be "suspended" OR "interrupted" (after lock screen / app switch).
+  // Re-resume and play a 1-sample silent unlock buffer whenever not already running.
+  if (ctx.state !== "running") {
+    void ctx.resume().catch(() => {});
+    try {
+      const b = ctx.createBuffer(1, 1, 22050);
+      const s = ctx.createBufferSource();
+      s.buffer = b;
+      s.connect(ctx.destination);
+      s.start(0);
+    } catch {
+      /* ignore unlock errors before gesture */
+    }
+  }
   return ctx;
+}
+
+function audio() {
+  return getAudioContext();
 }
 
 function load(file: string) {

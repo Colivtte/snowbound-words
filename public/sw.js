@@ -1,5 +1,5 @@
 /* Snowbound Words offline cache: app shell & brand icons network-first, media cache-first. */
-const VERSION = "snowbound-v4";
+const VERSION = "snowbound-v5";
 const SHELL = `${VERSION}-shell`;
 const MEDIA = `${VERSION}-media`;
 

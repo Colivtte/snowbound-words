@@ -1,13 +1,13 @@
 /**
- * Universal Ogg Vorbis playback support for browsers without native OGG decoding
- * (iPhone Safari, iOS WKWebView/Chrome, macOS Safari).
+ * Cross-platform Ogg Vorbis decoding & playback for browsers without native OGG support
+ * (iPhone Safari, iOS Chrome/WKWebView, iPadOS, macOS Safari).
  *
- * On Chrome/Edge/Firefox, returns the original URL with zero overhead.
- * On Safari/iOS, fetches the CORS-enabled .ogg file, decodes it in pure WASM
- * via @wasm-audio-decoders/ogg-vorbis, wraps the PCM into a standard WAV Blob URL,
- * and caches recent clips in a bounded LRU so playback works natively through
- * HTMLAudioElement (including silent-switch bypass and iOS background/Dynamic Island audio).
+ * Uses @wasm-audio-decoders/ogg-vorbis (lazy-loaded only when needed) to decode
+ * CORS-enabled .ogg voiceovers directly into Web Audio AudioBuffers and play them
+ * through the shared unlocked AudioContext — avoiding iOS CoreMedia blob/autoplay traps
+ * while keeping desktop/Android Chrome on zero-overhead synchronous HTMLAudioElement.
  */
+import { getAudioContext } from "./sound";
 
 const probeAudio = typeof Audio !== "undefined" ? new Audio() : null;
 
@@ -15,37 +15,6 @@ const probeAudio = typeof Audio !== "undefined" ? new Audio() : null;
 export const SUPPORTS_NATIVE_OGG = !!(
   probeAudio && probeAudio.canPlayType('audio/ogg; codecs="vorbis"') !== ""
 );
-
-/** Tiny 50ms silent 8kHz mono 16-bit PCM WAV data URI used to unlock an <audio> element synchronously on iOS tap. */
-export const SILENT_WAV_DATA_URI =
-  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=";
-
-const unlockedElements = new WeakSet<HTMLAudioElement>();
-
-/**
- * Synchronously unlocks an HTMLAudioElement inside a user gesture handler on iOS Safari
- * so subsequent async audio.play() calls (after fetch / WASM decode / step change) succeed.
- */
-export function unlockAudioElement(el: HTMLAudioElement): void {
-  if (unlockedElements.has(el)) return;
-  unlockedElements.add(el);
-  try {
-    const prevSrc = el.src;
-    if (!prevSrc) {
-      el.src = SILENT_WAV_DATA_URI;
-      const p = el.play();
-      if (p) {
-        p.then(() => {
-          if (el.src === SILENT_WAV_DATA_URI) el.pause();
-        }).catch(() => {
-          unlockedElements.delete(el);
-        });
-      }
-    }
-  } catch {
-    unlockedElements.delete(el);
-  }
-}
 
 export function isOggUrl(url: string): boolean {
   return /\.ogg(?:[/?#]|$)/i.test(url);
@@ -69,13 +38,13 @@ export function encodeWavBlob(channelData: Float32Array[], sampleRate: number): 
   view.setUint32(4, 36 + dataSize, true);
   writeAscii(8, "WAVE");
   writeAscii(12, "fmt ");
-  view.setUint32(16, 16, true); // PCM chunk size
-  view.setUint16(20, 1, true); // IEEE PCM = 1
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
   view.setUint16(22, numChannels, true);
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * blockAlign, true);
   view.setUint16(32, blockAlign, true);
-  view.setUint16(34, 16, true); // 16-bit
+  view.setUint16(34, 16, true);
   writeAscii(36, "data");
   view.setUint32(40, dataSize, true);
 
@@ -92,6 +61,7 @@ export function encodeWavBlob(channelData: Float32Array[], sampleRate: number): 
   return new Blob([buffer], { type: "audio/wav" });
 }
 
+type DecodedPCM = { channelData: Float32Array[]; sampleRate: number };
 type DecoderInstance = {
   ready: Promise<void>;
   decodeFile: (data: Uint8Array) => Promise<{ channelData: Float32Array[]; sampleRate: number; samplesDecoded: number }>;
@@ -113,29 +83,22 @@ function getDecoder(): Promise<DecoderInstance> {
 }
 
 const MAX_CACHE = 24;
-const decodedCache = new Map<string, Promise<string>>();
-const resolvedBlobs = new Map<string, string>();
+const pcmCache = new Map<string, Promise<DecodedPCM>>();
 
-function evictOldestIfNeeded() {
-  while (decodedCache.size > MAX_CACHE) {
-    const oldestKey = decodedCache.keys().next().value;
-    if (!oldestKey) break;
-    decodedCache.delete(oldestKey);
-    const blobUrl = resolvedBlobs.get(oldestKey);
-    if (blobUrl) {
-      URL.revokeObjectURL(blobUrl);
-      resolvedBlobs.delete(oldestKey);
-    }
+function evictOldest() {
+  while (pcmCache.size > MAX_CACHE) {
+    const oldest = pcmCache.keys().next().value;
+    if (!oldest) break;
+    pcmCache.delete(oldest);
   }
 }
 
-async function decodeOggUrlToWavBlobUrl(url: string): Promise<string> {
+async function fetchAndDecodeOgg(url: string): Promise<DecodedPCM> {
   const res = await fetch(url, { mode: "cors", referrerPolicy: "no-referrer" });
   if (!res.ok) throw new Error(`Audio fetch failed: ${res.status}`);
   const bytes = new Uint8Array(await res.arrayBuffer());
 
-  // Serialize access to the stateful WASM OggVorbisDecoder instance
-  const decoded = await new Promise<{ channelData: Float32Array[]; sampleRate: number }>((resolve, reject) => {
+  return new Promise<DecodedPCM>((resolve, reject) => {
     decodeChain = decodeChain
       .catch(() => undefined)
       .then(async () => {
@@ -146,7 +109,9 @@ async function decodeOggUrlToWavBlobUrl(url: string): Promise<string> {
           if (!out.samplesDecoded || !out.channelData.length) {
             throw new Error("Empty Ogg Vorbis decode");
           }
-          resolve({ channelData: out.channelData, sampleRate: out.sampleRate });
+          // Copy out Float32Arrays so decoder reset/reuse never aliases sample memory
+          const channels = out.channelData.map((ch) => new Float32Array(ch));
+          resolve({ channelData: channels, sampleRate: out.sampleRate });
         } catch (err) {
           try {
             await dec.reset();
@@ -157,40 +122,149 @@ async function decodeOggUrlToWavBlobUrl(url: string): Promise<string> {
         }
       });
   });
-
-  const wavBlob = encodeWavBlob(decoded.channelData, decoded.sampleRate);
-  const blobUrl = URL.createObjectURL(wavBlob);
-  resolvedBlobs.set(url, blobUrl);
-  return blobUrl;
 }
 
-/**
- * Returns a browser-playable URL for the given audio URL.
- * Decodes .ogg to an in-memory WAV Blob URL on Safari / iOS; returns original URL elsewhere.
- */
-export function resolvePlayableAudioUrl(url: string): Promise<string> {
-  if (SUPPORTS_NATIVE_OGG || !isOggUrl(url)) {
-    return Promise.resolve(url);
+export function decodeOggToAudioBuffer(url: string): Promise<AudioBuffer> {
+  const ctx = getAudioContext();
+  if (!ctx) return Promise.reject(new Error("AudioContext unavailable"));
+  let p = pcmCache.get(url);
+  if (p) {
+    pcmCache.delete(url);
+    pcmCache.set(url, p);
+  } else {
+    p = fetchAndDecodeOgg(url).catch((err) => {
+      pcmCache.delete(url);
+      throw err;
+    });
+    pcmCache.set(url, p);
+    evictOldest();
   }
-  const hit = decodedCache.get(url);
-  if (hit) {
-    // Refresh LRU order
-    decodedCache.delete(url);
-    decodedCache.set(url, hit);
-    return hit;
-  }
-  const p = decodeOggUrlToWavBlobUrl(url).catch((err) => {
-    decodedCache.delete(url);
-    throw err;
+  return p.then(({ channelData, sampleRate }) => {
+    const length = channelData[0]?.length ?? 0;
+    const buf = ctx.createBuffer(channelData.length, length, sampleRate);
+    for (let ch = 0; ch < channelData.length; ch++) {
+      buf.getChannelData(ch).set(channelData[ch]);
+    }
+    return buf;
   });
-  decodedCache.set(url, p);
-  evictOldestIfNeeded();
-  return p;
 }
 
 /** Background-prefetch and decode the next Ogg line on Safari/iOS so transitions are gapless. */
-export function prefetchAudioUrl(url: string | null | undefined): void {
+export function prefetchOggUrl(url: string | null | undefined): void {
   if (!url || SUPPORTS_NATIVE_OGG || !isOggUrl(url)) return;
-  if (decodedCache.has(url)) return;
-  void resolvePlayableAudioUrl(url).catch(() => {});
+  if (pcmCache.has(url)) return;
+  const p = fetchAndDecodeOgg(url).catch((err) => {
+    pcmCache.delete(url);
+    throw err;
+  });
+  pcmCache.set(url, p);
+  evictOldest();
+  void p.catch(() => {});
+}
+
+export interface BufferPlaybackHandle {
+  pause: () => void;
+  resume: (rate: number) => void;
+  setRate: (rate: number) => void;
+  stop: () => void;
+  isPaused: () => boolean;
+}
+
+/**
+ * Plays a decoded AudioBuffer directly through the shared unlocked AudioContext
+ * with full pause, resume, and live playbackRate support.
+ */
+export function startAudioBufferPlayback(
+  buffer: AudioBuffer,
+  initialRate: number,
+  onEnded: () => void,
+): BufferPlaybackHandle {
+  const ctx = getAudioContext()!;
+  let rate = initialRate;
+  let offset = 0;
+  let startedAt = 0;
+  let paused = false;
+  let stopped = false;
+  let source: AudioBufferSourceNode | null = null;
+  let gain: GainNode | null = null;
+
+  const launch = () => {
+    if (stopped) return;
+    if (ctx.state !== "running") void ctx.resume().catch(() => {});
+    const src = ctx.createBufferSource();
+    const g = ctx.createGain();
+    g.gain.value = 1;
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    src.connect(g).connect(ctx.destination);
+    startedAt = ctx.currentTime;
+    paused = false;
+    source = src;
+    gain = g;
+    src.onended = () => {
+      if (stopped || paused || source !== src) return;
+      source = null;
+      stopped = true;
+      onEnded();
+    };
+    src.start(0, Math.min(offset, Math.max(0, buffer.duration - 0.02)));
+  };
+
+  launch();
+
+  return {
+    pause() {
+      if (stopped || paused || !source) return;
+      const elapsed = Math.max(0, (ctx.currentTime - startedAt) * rate);
+      offset = Math.min(buffer.duration, offset + elapsed);
+      paused = true;
+      source.onended = null;
+      try {
+        source.stop();
+      } catch {
+        /* already stopped */
+      }
+      source.disconnect();
+      gain?.disconnect();
+      source = null;
+    },
+    resume(newRate: number) {
+      if (stopped || !paused) return;
+      rate = newRate;
+      if (offset >= buffer.duration - 0.03) {
+        stopped = true;
+        onEnded();
+        return;
+      }
+      launch();
+    },
+    setRate(newRate: number) {
+      if (stopped || newRate === rate) return;
+      if (!paused && source) {
+        const elapsed = Math.max(0, (ctx.currentTime - startedAt) * rate);
+        offset = Math.min(buffer.duration, offset + elapsed);
+        startedAt = ctx.currentTime;
+        source.playbackRate.value = newRate;
+      }
+      rate = newRate;
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      paused = false;
+      if (source) {
+        source.onended = null;
+        try {
+          source.stop();
+        } catch {
+          /* ignore */
+        }
+        source.disconnect();
+        source = null;
+      }
+      gain?.disconnect();
+      gain = null;
+    },
+    isPaused: () => paused && !stopped,
+  };
 }

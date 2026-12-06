@@ -9,7 +9,7 @@ let lastAmbienceLabel: string | null = null;
 
 function artworkList(): MediaImage[] {
   if (typeof window === "undefined") return [];
-  const base = new URL(import.meta.env.BASE_URL, window.location.href).href;
+  const base = new URL(import.meta.env?.BASE_URL ?? "/", window.location.href).href;
   return [
     { src: `${base}apple-touch-icon.png?v=3`, sizes: "180x180", type: "image/png" },
     { src: `${base}icon-512.png?v=3`, sizes: "512x512", type: "image/png" },
