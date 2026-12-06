@@ -6,6 +6,7 @@ const BASE = `${import.meta.env.BASE_URL}sfx/`;
 
 export type Cue = "correct" | "wrong" | "flip" | "page" | "complete" | "streak" | "start" | "tap" | "key" | "twinkle" | "fly" | "ignite";
 export const AMBIENCE = [
+  { id: "snow", label: "至冬雪夜" },
   { id: "stars", label: "星空音乐" },
   { id: "rain", label: "雨天图书馆" },
   { id: "sea", label: "清晨海岸" },
@@ -15,6 +16,8 @@ export const AMBIENCE = [
   { id: "cafe", label: "安静咖啡馆" },
 ] as const;
 export type AmbienceId = (typeof AMBIENCE)[number]["id"];
+/** Long music medleys stream via <audio> instead of decoding the full PCM buffer into RAM. */
+const STREAMED_AMBIENCE = new Set<AmbienceId>(["snow"]);
 
 const CUE_GAIN: Record<Cue, number> = {
   correct: 0.55,
@@ -101,9 +104,14 @@ export async function cue(name: Cue) {
 
 /* ---------- ambience ---------- */
 
-let amb: { id: AmbienceId; src: AudioBufferSourceNode; gain: GainNode } | null = null;
+type ActiveAmbience = { id: AmbienceId; gain: GainNode; stop: (delaySeconds: number) => void };
+type StreamTrack = { el: HTMLAudioElement; gain: GainNode; stopTimer?: number };
+
+let amb: ActiveAmbience | null = null;
+let ambSeq = 0;
 let ambVolume = 0.5;
 let ducked = false;
+const streamTracks = new Map<AmbienceId, StreamTrack>();
 const level = () => ambVolume * (ducked ? 0.35 : 1) * 0.9;
 
 function fadeTo(g: GainNode, v: number, seconds: number) {
@@ -113,23 +121,61 @@ function fadeTo(g: GainNode, v: number, seconds: number) {
   g.gain.linearRampToValueAtTime(v, c.currentTime + seconds);
 }
 
+function getStreamTrack(id: AmbienceId, c: AudioContext, dest: GainNode): StreamTrack {
+  let track = streamTracks.get(id);
+  if (!track) {
+    const el = new Audio(`${BASE}amb-${id}.mp3`);
+    el.loop = true;
+    el.preload = "auto";
+    const gain = c.createGain();
+    gain.gain.value = 0;
+    c.createMediaElementSource(el).connect(gain).connect(dest);
+    track = { el, gain };
+    streamTracks.set(id, track);
+  }
+  return track;
+}
+
 export async function setAmbience(id: AmbienceId | null, volume = ambVolume) {
   ambVolume = volume;
   if (amb && amb.id === id) {
     fadeTo(amb.gain, level(), 0.4);
     return;
   }
+  const seq = ++ambSeq;
   const old = amb;
   amb = null;
   if (old) {
     fadeTo(old.gain, 0, 1.2);
-    old.src.stop(ctx!.currentTime + 1.3);
+    old.stop(1.3);
   }
   if (!id) return;
   const c = audio();
   if (!c || !master) return;
+  if (STREAMED_AMBIENCE.has(id)) {
+    const track = getStreamTrack(id, c, master);
+    if (track.stopTimer !== undefined) {
+      window.clearTimeout(track.stopTimer);
+      track.stopTimer = undefined;
+    }
+    if (track.el.paused) track.gain.gain.setValueAtTime(0, c.currentTime);
+    void track.el.play().catch(() => {});
+    amb = {
+      id,
+      gain: track.gain,
+      stop: (delaySeconds) => {
+        if (track.stopTimer !== undefined) window.clearTimeout(track.stopTimer);
+        track.stopTimer = window.setTimeout(() => {
+          track.el.pause();
+          track.stopTimer = undefined;
+        }, delaySeconds * 1000);
+      },
+    };
+    fadeTo(track.gain, level(), 2);
+    return;
+  }
   const buf = await load(`amb-${id}.mp3`);
-  if (!buf || amb) return;
+  if (!buf || seq !== ambSeq) return;
   const src = c.createBufferSource();
   src.buffer = buf;
   src.loop = true;
@@ -140,7 +186,7 @@ export async function setAmbience(id: AmbienceId | null, volume = ambVolume) {
   gain.gain.value = 0;
   src.connect(gain).connect(master);
   src.start(0, 0.06);
-  amb = { id, src, gain };
+  amb = { id, gain, stop: (delaySeconds) => src.stop(c.currentTime + delaySeconds) };
   fadeTo(gain, level(), 2);
 }
 

@@ -1,9 +1,9 @@
-import { AudioLines, Check, CloudRain, Coffee, Flame, Sailboat, Sparkles, Trees, VolumeX, Waves } from "lucide-react";
+import { AudioLines, Check, CloudRain, Coffee, Flame, Sailboat, Snowflake, Sparkles, Trees, VolumeX, Waves } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AMBIENCE, primeCues, setAmbience, type AmbienceId } from "../lib/sound";
 import { store, useStore } from "../store/store";
 
-const ICONS: Record<AmbienceId, typeof CloudRain> = { stars: Sparkles, rain: CloudRain, sea: Waves, forest: Trees, fire: Flame, voyage: Sailboat, cafe: Coffee };
+const ICONS: Record<AmbienceId, typeof CloudRain> = { snow: Snowflake, stars: Sparkles, rain: CloudRain, sea: Waves, forest: Trees, fire: Flame, voyage: Sailboat, cafe: Coffee };
 
 /** Keeps the ambience in sync with settings; browsers only allow audio after a user gesture. */
 export function AmbienceController() {
