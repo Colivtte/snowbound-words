@@ -4,9 +4,9 @@ import { hashSeed, normalize, shuffle } from "../lib/text";
 import { isMastered, review, Rating, type Grade } from "./srs";
 import { bumpDay, dayKey, store, type ActiveSession, type Progress, type QuizKind, type Settings, type Step } from "./store";
 
-export function dueIds(p: Progress, now = Date.now()) {
+export function dueIds(p: Progress, now = Date.now(), allowedIds?: Set<string> | null) {
   return Object.entries(p.cards)
-    .filter(([, c]) => c.due <= now)
+    .filter(([id, c]) => c.due <= now && (!allowedIds || allowedIds.has(id)))
     .sort((a, b) => a[1].due - b[1].due)
     .map(([id]) => id);
 }
@@ -16,11 +16,12 @@ export function newToday(p: Progress) {
 }
 
 /** Next unseen words along the learning path, starting at the learner's level. */
-export function nextNew(atlas: Atlas, p: Progress, settings: Settings, count: number) {
+export function nextNew(atlas: Atlas, p: Progress, settings: Settings, count: number, allowedIds?: Set<string> | null) {
   const out: string[] = [];
   const pass = (from: number) => {
     for (const w of atlas.words) {
       if (out.length >= count) return;
+      if (allowedIds && !allowedIds.has(w.id)) continue;
       if (w.cefr < from || p.cards[w.id] || out.includes(w.id)) continue;
       out.push(w.id);
     }
@@ -30,10 +31,10 @@ export function nextNew(atlas: Atlas, p: Progress, settings: Settings, count: nu
   return out;
 }
 
-export function todayPlan(atlas: Atlas, p: Progress, s: Settings) {
-  const due = dueIds(p).filter((id) => atlas.byId.has(id));
+export function todayPlan(atlas: Atlas, p: Progress, s: Settings, allowedIds?: Set<string> | null) {
+  const due = dueIds(p, Date.now(), allowedIds).filter((id) => atlas.byId.has(id));
   const newLeft = Math.max(0, s.dailyNew - newToday(p));
-  const fresh = nextNew(atlas, p, s, newLeft);
+  const fresh = nextNew(atlas, p, s, newLeft, allowedIds);
   return { due, fresh, minutes: Math.max(1, Math.round(due.length * 0.25 + fresh.length * 0.9)) };
 }
 
@@ -88,9 +89,15 @@ export function distractors(atlas: Atlas, ref: WordRef, kind: QuizKind, seed: nu
   return shuffle([ref.id, ...picks], seed);
 }
 
-export function buildSession(atlas: Atlas, p: Progress, s: Settings, opts?: { ids?: string[]; reviewOnly?: boolean }): ActiveSession {
+export function buildSession(
+  atlas: Atlas,
+  p: Progress,
+  s: Settings,
+  opts?: { ids?: string[]; reviewOnly?: boolean; allowedIds?: Set<string> | null },
+): ActiveSession {
   const seed = Date.now();
-  const plan = todayPlan(atlas, p, s);
+  const allowedIds = opts?.allowedIds ?? null;
+  const plan = todayPlan(atlas, p, s, allowedIds);
   const reviewIds = opts?.ids ? opts.ids.filter((id) => p.cards[id]) : plan.due.slice(0, 120);
   const newIds = opts?.ids ? opts.ids.filter((id) => !p.cards[id]) : opts?.reviewOnly ? [] : plan.fresh;
   const steps: Step[] = [];
@@ -107,7 +114,16 @@ export function buildSession(atlas: Atlas, p: Progress, s: Settings, opts?: { id
     group.forEach((id) => steps.push({ id, kind: "intro" }));
     shuffle(group, seed + g).forEach((id, i) => steps.push(quiz(id, 1000 + g + i)));
   }
-  return { id: `s${seed}`, started: seed, steps, index: 0, graded: {}, newIds, reviewIds };
+  return {
+    id: `s${seed}`,
+    started: seed,
+    steps,
+    index: 0,
+    graded: {},
+    newIds,
+    reviewIds,
+    questMode: !!allowedIds,
+  };
 }
 
 export function gradeFor(kind: QuizKind, correct: boolean, ms: number, hinted: boolean): Grade {

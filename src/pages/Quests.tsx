@@ -32,6 +32,7 @@ import {
 import { go, openWord, type Route } from "../lib/router";
 import { duck, getAudioContext } from "../lib/sound";
 import { loadQuest, loadQuestIndex } from "../quests/data";
+import { formatRelativeTime, saveQuestProgress, useQuestProgress } from "../quests/progress";
 import type { QuestData, QuestIndex, QuestLine, QuestStep, QuestWordMatch } from "../quests/types";
 import { buildSession } from "../store/session";
 import { isMastered } from "../store/srs";
@@ -40,7 +41,7 @@ import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 
 type DisplayMode = "bilingual" | "en" | "zh";
-type PendingPlay = { questId: string; step: number; from: "first" | "last" };
+type PendingPlay = { questId: string; step: number; from: "first" | "last"; lineId?: string };
 
 const RATES = [0.75, 1, 1.25, 1.5] as const;
 const AUTO_ADVANCE_KEY = "word-atlas:quest-auto-advance";
@@ -123,6 +124,13 @@ function QuestListView({ index }: { index: QuestIndex }) {
   const [query, setQuery] = useState("");
   const [actFilter, setActFilter] = useState<"all" | "act5" | "act6">("all");
   const [loadedQuests, setLoadedQuests] = useState<QuestData[]>([]);
+  const questProgress = useQuestProgress();
+  const lastHeard = useMemo(() => {
+    const last = questProgress.last;
+    if (!last) return null;
+    const match = index.quests.find((q) => q.id === last.questId);
+    return match ? { entry: last, meta: match } : null;
+  }, [questProgress.last, index.quests]);
 
   // Preload all quests so instant full-text dialogue search spans every chapter
   useEffect(() => {
@@ -201,6 +209,62 @@ function QuestListView({ index }: { index: QuestIndex }) {
         </div>
       </header>
 
+      {!trimmed && lastHeard && (
+        <section className="q-resume-card" aria-label="继续上次精听">
+          <div className="q-resume-body">
+            <div className="q-resume-meta">
+              <span className="chip chip-ochre">继续上次精听</span>
+              <span className="q-resume-time">{formatRelativeTime(lastHeard.entry.updatedAt)}</span>
+              <span className="q-resume-step">
+                步骤 {lastHeard.entry.step}/{lastHeard.meta.stats.steps} · {lastHeard.entry.stepTitleZh}
+              </span>
+            </div>
+            <h2 className="q-resume-title">{lastHeard.meta.titleZh}</h2>
+            {lastHeard.entry.lineEn && (
+              <p className="q-resume-quote">
+                {lastHeard.entry.speakerZh && <b>{lastHeard.entry.speakerZh}：</b>}
+                <span lang="en">{lastHeard.entry.lineEn}</span>
+              </p>
+            )}
+          </div>
+          <div className="q-resume-actions">
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                getAudioContext();
+                pendingQuestPlay = {
+                  questId: lastHeard.entry.questId,
+                  step: lastHeard.entry.step,
+                  from: "first",
+                  lineId: lastHeard.entry.lineId,
+                };
+                go({
+                  page: "quests",
+                  id: lastHeard.entry.questId,
+                  step: lastHeard.entry.step,
+                  line: lastHeard.entry.lineId,
+                });
+              }}
+            >
+              <Play size={16} /> 继续播放
+            </button>
+            <button
+              className="btn btn-ghost"
+              onClick={() =>
+                go({
+                  page: "quests",
+                  id: lastHeard.entry.questId,
+                  step: lastHeard.entry.step,
+                  line: lastHeard.entry.lineId,
+                })
+              }
+            >
+              打开阅读
+            </button>
+          </div>
+        </section>
+      )}
+
       {trimmed && matchedLines.length > 0 && (
         <section className="q-hits">
           <div className="q-section-head">
@@ -270,56 +334,71 @@ function QuestListView({ index }: { index: QuestIndex }) {
         </div>
 
         <div className="q-grid">
-          {filteredQuests.map((q) => (
-            <article
-              key={q.id}
-              className="q-card"
-              onClick={() => go({ page: "quests", id: q.id, step: 1 })}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  go({ page: "quests", id: q.id, step: 1 });
-                }
-              }}
-            >
-              <div className="q-card-top">
-                <span className="chip chip-ochre">{q.categoryLabel}</span>
-                <span className="chip">v{q.version}</span>
-                <span className="q-card-region">{q.region}</span>
-              </div>
-              <h3 className="q-card-title">{q.titleZh}</h3>
-              <p className="q-card-en" lang="en">
-                {q.titleEn} · {q.chapterEn}
-              </p>
-              <p className="q-card-desc">{q.descriptionZh}</p>
-
-              <div className="q-card-chars">
-                {q.characters.slice(0, 8).map((c) => (
-                  <span key={c.en} className="q-char-tag">
-                    {c.zh}
-                  </span>
-                ))}
-                {q.characters.length > 8 && <span className="q-char-tag">+{q.characters.length - 8}</span>}
-              </div>
-
-              <footer className="q-card-foot">
-                <div className="q-card-metrics">
-                  <span>
-                    <Headphones size={14} /> {q.stats.voiced} 句原声
-                  </span>
-                  <span>
-                    <BookMarked size={14} /> {q.stats.uniqueWords} 个联动词
-                  </span>
-                  <span>{q.stats.steps} 个步骤</span>
+          {filteredQuests.map((q) => {
+            const saved = questProgress.byQuest[q.id];
+            const openQuest = () =>
+              go({
+                page: "quests",
+                id: q.id,
+                step: saved?.step ?? 1,
+                line: saved?.lineId,
+              });
+            return (
+              <article
+                key={q.id}
+                className="q-card"
+                onClick={openQuest}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openQuest();
+                  }
+                }}
+              >
+                <div className="q-card-top">
+                  <span className="chip chip-ochre">{q.categoryLabel}</span>
+                  <span className="chip">v{q.version}</span>
+                  {saved && (
+                    <span className="chip q-progress-pill">
+                      上次 · 步骤 {saved.step}/{q.stats.steps}
+                    </span>
+                  )}
+                  <span className="q-card-region">{q.region}</span>
                 </div>
-                <span className="btn btn-primary q-card-cta">
-                  进入精听 <Play size={15} />
-                </span>
-              </footer>
-            </article>
-          ))}
+                <h3 className="q-card-title">{q.titleZh}</h3>
+                <p className="q-card-en" lang="en">
+                  {q.titleEn} · {q.chapterEn}
+                </p>
+                <p className="q-card-desc">{q.descriptionZh}</p>
+
+                <div className="q-card-chars">
+                  {q.characters.slice(0, 8).map((c) => (
+                    <span key={c.en} className="q-char-tag">
+                      {c.zh}
+                    </span>
+                  ))}
+                  {q.characters.length > 8 && <span className="q-char-tag">+{q.characters.length - 8}</span>}
+                </div>
+
+                <footer className="q-card-foot">
+                  <div className="q-card-metrics">
+                    <span>
+                      <Headphones size={14} /> {q.stats.voiced} 句原声
+                    </span>
+                    <span>
+                      <BookMarked size={14} /> {q.stats.uniqueWords} 个联动词
+                    </span>
+                    <span>{q.stats.steps} 个步骤</span>
+                  </div>
+                  <span className="btn btn-primary q-card-cta">
+                    {saved ? "继续精听" : "进入精听"} <Play size={15} />
+                  </span>
+                </footer>
+              </article>
+            );
+          })}
         </div>
       </section>
     </div>
@@ -496,7 +575,22 @@ function QuestReaderView({
     }
   }, [stepIndex, questId, quest]);
 
-  // Scroll to focused line from search / EntryView deep link
+  // Remember the active quest & step so returning to the Quests tab resumes right where the user left off
+  useEffect(() => {
+    if (!quest || quest.id !== questId || !currentStep) return;
+    saveQuestProgress(
+      {
+        questId: quest.id,
+        questTitleZh: quest.titleZh,
+        step: currentStep.index,
+        totalSteps: quest.steps.length,
+        stepTitleZh: currentStep.titleZh,
+      },
+      { preserveLineIfSameStep: true },
+    );
+  }, [quest, questId, currentStep]);
+
+  // Scroll to focused line from search / EntryView / Resume deep link
   useEffect(() => {
     if (!focusLineId || !quest) return;
     const timer = window.setTimeout(() => {
@@ -578,6 +672,22 @@ function QuestReaderView({
 
       const el = document.getElementById(`line-${line.id}`);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
+
+      // Persist exact playback progress (quest + step + dialogue line) for 1-tap resume
+      const curQuest = latestRef.current.quest;
+      const curStep = latestRef.current.currentStep;
+      if (curQuest && curStep) {
+        saveQuestProgress({
+          questId: curQuest.id,
+          questTitleZh: curQuest.titleZh,
+          step: curStep.index,
+          totalSteps: curQuest.steps.length,
+          stepTitleZh: curStep.titleZh,
+          lineId: line.id,
+          speakerZh: line.speakerZh || line.speakerEn || undefined,
+          lineEn: line.en.length > 120 ? `${line.en.slice(0, 118)}…` : line.en,
+        });
+      }
 
       // Prefetch & WASM-decode the next OGG line on Safari/iOS while current line plays
       if (autoContinue) {
@@ -751,7 +861,9 @@ function QuestReaderView({
     pendingQuestPlay = null;
 
     if (playableLines.length > 0) {
-      const target = pending.from === "last" ? playableLines[playableLines.length - 1] : playableLines[0];
+      const target =
+        (pending.lineId ? playableLines.find((l) => l.id === pending.lineId) : undefined) ??
+        (pending.from === "last" ? playableLines[playableLines.length - 1] : playableLines[0]);
       playLine(target, true);
       return;
     }

@@ -6,6 +6,7 @@ import { play, stopAudio } from "../lib/audio";
 import { cue } from "../lib/sound";
 import { hashSeed } from "../lib/text";
 import { clean, correctCharacterCount, practiceBatch, same, typingDelta, typingMetrics } from "../lib/typing";
+import { useQuestWordIds } from "../quests/data";
 import { store, useStore } from "../store/store";
 import { AmbiencePicker } from "../ui/Ambience";
 import { Illustration } from "../ui/Illustration";
@@ -29,18 +30,31 @@ export function Practice() {
   const atlas = useAtlas();
   const progress = useStore((s) => s.progress);
   const startLevel = useStore((s) => s.settings.startLevel);
+  const questMode = useStore((s) => s.settings.questMode);
+  const questWordIds = useQuestWordIds(questMode);
   const [mode, setMode] = useState<Mode>("word");
   const [source, setSource] = useState<Source>(() => (Object.keys(progress.cards).length ? "recent" : "path"));
   const [round, setRound] = useState<{ entries: Entry[]; key: number } | null>(null);
 
   const pool = useMemo(() => {
+    if (questMode && !questWordIds) return [];
+    const allowed = questMode ? questWordIds : null;
     const learned = Object.entries(progress.cards)
       .sort((a, b) => (b[1].last ?? 0) - (a[1].last ?? 0))
       .map(([id]) => id);
     const ids =
-      source === "recent" ? learned : source === "mistakes" ? progress.mistakes : source === "saved" ? progress.bookmarks : atlas.words.filter((w) => w.cefr >= startLevel).slice(0, 400).map((w) => w.id);
-    return ids.filter((id) => atlas.byId.has(id));
-  }, [atlas, progress.cards, progress.mistakes, progress.bookmarks, source, startLevel]);
+      source === "recent"
+        ? learned
+        : source === "mistakes"
+          ? progress.mistakes
+          : source === "saved"
+            ? progress.bookmarks
+            : atlas.words
+                .filter((w) => w.cefr >= startLevel && (!allowed || allowed.has(w.id)))
+                .slice(0, 400)
+                .map((w) => w.id);
+    return ids.filter((id) => atlas.byId.has(id) && (!allowed || allowed.has(id)));
+  }, [atlas, progress.cards, progress.mistakes, progress.bookmarks, source, startLevel, questMode, questWordIds]);
 
   const start = async () => {
     const ids = practiceBatch(pool, hashSeed(String(Date.now())));
@@ -54,9 +68,11 @@ export function Practice() {
   return (
     <div className="page practice">
       <header className="page-head">
-        <p className="eyebrow">练习 · Typing Studio</p>
+        <p className="eyebrow">练习 · Typing Studio{questMode ? " · 剧情模式" : ""}</p>
         <h1 className="display">让手，也记住它们。</h1>
-        <p className="lede">打字只练拼写和手感，不会改动记忆进度。</p>
+        <p className="lede">
+          {questMode ? "当前为剧情模式，仅从剧情联动词汇中抽题；打字只练拼写和手感，不会改动记忆进度。" : "打字只练拼写和手感，不会改动记忆进度。"}
+        </p>
       </header>
       <div className="practice-grid">
         <section className="panel">
@@ -81,9 +97,11 @@ export function Practice() {
           <p className="muted">
             {pool.length
               ? source === "path"
-                ? "从学习路线的前 400 个词里随机抽 10 个。"
-                : `可练 ${pool.length} 个词，每轮随机 10 个。`
-              : "这里还没有词，先去学几个，或换个来源。"}
+                ? `从${questMode ? "剧情" : ""}学习路线的前 ${pool.length} 个词里随机抽 10 个。`
+                : `可练 ${pool.length} 个${questMode ? "剧情" : ""}词，每轮随机 10 个。`
+              : questMode
+                ? "当前来源下还没有剧情词，先去背几个，或切换到「学习路线」。"
+                : "这里还没有词，先去学几个，或换个来源。"}
           </p>
           <button className="btn btn-primary btn-xl" onClick={start} disabled={!pool.length}>
             开始一轮

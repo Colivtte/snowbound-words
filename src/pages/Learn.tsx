@@ -7,6 +7,7 @@ import { burst } from "../lib/burst";
 import { cue } from "../lib/sound";
 import { go } from "../lib/router";
 import { gap, normalize } from "../lib/text";
+import { useQuestWordIds } from "../quests/data";
 import { answer, advance, buildSession, gradeFor, sessionStats } from "../store/session";
 import { Rating } from "../store/srs";
 import { store, useStore, type ActiveSession, type QuizKind, type Step } from "../store/store";
@@ -21,19 +22,24 @@ import { shareSession } from "../ui/shareSession";
 export function Learn() {
   const atlas = useAtlas();
   const session = useStore((s) => s.progress.session);
+  const questMode = useStore((s) => s.settings.questMode);
+  const questWordIds = useQuestWordIds(questMode);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const { progress, settings } = store.get();
     if (!progress.session) {
-      const s = buildSession(atlas, progress, settings);
+      if (settings.questMode && !questWordIds) return;
+      const s = buildSession(atlas, progress, settings, {
+        allowedIds: settings.questMode ? questWordIds : null,
+      });
       if (!s.steps.length) {
         go({ page: "today" }, null, true);
         return;
       }
       store.progress((p) => ({ ...p, session: s }));
     }
-  }, [atlas]);
+  }, [atlas, questWordIds]);
 
   const ids = useMemo(() => [...new Set(session?.steps.map((s) => s.id) ?? [])], [session?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

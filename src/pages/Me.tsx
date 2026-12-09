@@ -1,8 +1,9 @@
 import { Download, RotateCcw, Upload } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { useAtlas } from "../atlas/context";
+import { useQuestWordIds } from "../quests/data";
 import { isMastered } from "../store/srs";
-import { dayKey, exportBackup, importBackup, resetProgress, store, useStore, type Settings } from "../store/store";
+import { dayKey, exportBackup, importBackup, resetProgress, setQuestMode, store, useStore, type Settings } from "../store/store";
 import { InstallGuideContent, isNativeApp } from "../ui/InstallGuide";
 import { toast } from "../ui/Toast";
 import { streakOf } from "./Today";
@@ -12,7 +13,34 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
   const progress = useStore((s) => s.progress);
   const settings = useStore((s) => s.settings);
   const saveError = useStore((s) => s.saveError);
+  const questWordIds = useQuestWordIds(true);
   const file = useRef<HTMLInputElement>(null);
+
+  const questStats = useMemo(() => {
+    if (!questWordIds) return null;
+    let total = 0;
+    let learned = 0;
+    let mastered = 0;
+    for (const id of questWordIds) {
+      if (!atlas.byId.has(id)) continue;
+      total++;
+      const c = progress.cards[id];
+      if (c) {
+        learned++;
+        if (isMastered(c)) mastered++;
+      }
+    }
+    return { total, learned, mastered };
+  }, [atlas, questWordIds, progress.cards]);
+
+  const switchLearningMode = (questMode: boolean) => {
+    const { resetActiveSession } = setQuestMode(questMode);
+    if (questMode) {
+      toast(resetActiveSession ? "已切换为剧情模式，已按剧情词库刷新今日旅程" : "已切换为剧情模式（仅背剧情词汇）", "ok");
+    } else {
+      toast(resetActiveSession ? "已切换为经典模式，已按全量词库刷新今日旅程" : "已切换为经典模式（学习全部词库）", "ok");
+    }
+  };
 
   const stats = useMemo(() => {
     const cards = Object.values(progress.cards);
@@ -110,6 +138,25 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
 
         <section className="panel settings">
           <h3 className="eyebrow">学习设置</h3>
+          <Field
+            label="学习模式"
+            hint={
+              settings.questMode
+                ? questStats
+                  ? `剧情模式：仅学习《原神》剧情中出现的 ${questStats.total.toLocaleString()} 个词（已点亮 ${questStats.learned.toLocaleString()} · 已掌握 ${questStats.mastered.toLocaleString()}），与经典模式进度互通。`
+                  : "剧情模式：仅学习《原神》剧情中出现的词汇，与经典模式进度互通。"
+                : `经典模式：学习全部 ${atlas.count.toLocaleString()} 个词库词条；也可随时切换为「剧情模式」只背剧情词汇。`
+            }
+          >
+            <div className="segmented">
+              <button className={!settings.questMode ? "is-on" : ""} onClick={() => switchLearningMode(false)}>
+                经典模式
+              </button>
+              <button className={settings.questMode ? "is-on" : ""} onClick={() => switchLearningMode(true)}>
+                剧情模式
+              </button>
+            </div>
+          </Field>
           <Field label="每日新词" hint="复习不设上限，算法只安排快要遗忘的词。">
             <div className="segmented">
               {[5, 10, 15, 20, 30].map((n) => (

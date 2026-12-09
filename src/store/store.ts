@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Accent } from "../atlas/types";
+import { getQuestProgress, restoreQuestProgress } from "../quests/progress";
 import type { CardState, Grade } from "./srs";
 
 export type QuizKind = "meaning" | "picture" | "listen" | "spell";
@@ -17,6 +18,8 @@ export interface ActiveSession {
   /** Answer shown but not yet continued; survives reload without double counting. */
   pending?: { correct: boolean; value: string };
   finished?: number;
+  /** Whether this session was generated in Quest Mode (only quest-linked vocabulary). */
+  questMode?: boolean;
 }
 
 export interface DayStat {
@@ -60,6 +63,8 @@ export interface Settings {
   ambience: "off" | "snow" | "stars" | "rain" | "sea" | "forest" | "fire" | "voyage" | "cafe";
   ambienceVolume: number;
   splash: boolean;
+  /** When true ("剧情模式"), learning/review focuses on words appearing in Genshin quests. */
+  questMode: boolean;
 }
 
 export const defaultSettings: Settings = {
@@ -76,6 +81,7 @@ export const defaultSettings: Settings = {
   ambience: "stars",
   ambienceVolume: 0.45,
   splash: true,
+  questMode: false,
 };
 
 export const emptyProgress = (datasetId: string): Progress => ({
@@ -173,6 +179,7 @@ export function sanitizeSettings(v: unknown): Settings {
   if (["off", "snow", "stars", "rain", "sea", "forest", "fire", "voyage", "cafe"].includes(v.ambience as string)) s.ambience = v.ambience as Settings["ambience"];
   if (num(v.ambienceVolume, 0, 1)) s.ambienceVolume = v.ambienceVolume as number;
   if (typeof v.splash === "boolean") s.splash = v.splash;
+  if (typeof v.questMode === "boolean") s.questMode = v.questMode;
   return s;
 }
 
@@ -283,12 +290,43 @@ export function toggleBookmark(id: string) {
   }));
 }
 
+/**
+ * Switch between Classic Mode ("经典模式") and Quest Mode ("剧情模式").
+ * Preserves all learned FSRS cards & daily stats, while refreshing any unfinished
+ * in-progress session built under the previous mode so Today immediately uses the new pool.
+ */
+export function setQuestMode(enabled: boolean): { resetActiveSession: boolean } {
+  const prev = state.settings.questMode;
+  if (prev === enabled) return { resetActiveSession: false };
+  const active = state.progress.session;
+  const resetActiveSession = !!(active && !active.finished && !!active.questMode !== enabled);
+  state = {
+    ...state,
+    settings: { ...state.settings, questMode: enabled },
+    progress: resetActiveSession ? { ...state.progress, session: null } : state.progress,
+  };
+  emit();
+  scheduleSave();
+  return { resetActiveSession };
+}
+
 /* ---------- backup ---------- */
 
 export function exportBackup() {
   flush();
   const { progress, settings } = state;
-  return JSON.stringify({ app: "word-atlas", version: 2, exported: new Date().toISOString(), progress: { ...progress, session: null }, settings }, null, 1);
+  return JSON.stringify(
+    {
+      app: "word-atlas",
+      version: 2,
+      exported: new Date().toISOString(),
+      progress: { ...progress, session: null },
+      settings,
+      questProgress: getQuestProgress(),
+    },
+    null,
+    1,
+  );
 }
 
 function markDirty() {
@@ -310,6 +348,7 @@ export function importBackup(text: string): { ok: true; cards: number } | { ok: 
   if (data.progress.version !== 2) return { ok: false, error: "备份的数据版本不受支持，未做改动。" };
   const progress = sanitizeProgress({ ...data.progress, session: null }, id);
   state = { ...state, progress, settings: { ...sanitizeSettings(data.settings), onboarded: true } };
+  if (data.questProgress) restoreQuestProgress(data.questProgress);
   emit();
   markDirty();
   flush();

@@ -29,4 +29,7 @@ test("rejects other versions and unknown settings", () => {
   assert.equal(s.theme, "dark");
   assert.equal(s.retention, 0.9);
   assert.equal(s.ambience, "snow");
+  assert.equal(s.questMode, false);
+  assert.equal(sanitizeSettings({ questMode: true }).questMode, true);
+  assert.equal(sanitizeSettings({ questMode: "yes" }).questMode, false);
 });

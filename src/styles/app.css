@@ -5475,3 +5475,76 @@ a:hover .mark-star {
     align-items: start;
   }
 }
+
+/* ---------- quest resume card ---------- */
+
+.q-resume-card {
+  margin: 0 0 26px;
+  padding: 20px 22px;
+  border-radius: var(--r-lg);
+  background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--terra) 42%, var(--line));
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.q-resume-body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.q-resume-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.q-resume-time {
+  color: var(--ink-3);
+}
+.q-resume-step {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.q-resume-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(20px, 3vw, 24px);
+  color: var(--ink);
+  line-height: 1.3;
+}
+.q-resume-quote {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.q-resume-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.q-progress-pill {
+  background: color-mix(in srgb, var(--terra) 14%, transparent);
+  border-color: color-mix(in srgb, var(--terra) 36%, transparent);
+  color: var(--terra-ink, var(--terra));
+}
+@media (min-width: 760px) {
+  .q-resume-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  .q-resume-actions {
+    flex-shrink: 0;
+  }
+}
