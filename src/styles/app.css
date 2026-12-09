@@ -4791,6 +4791,24 @@ a:hover .mark-star {
   color: var(--ink);
   font-weight: 600;
 }
+.q-dock-chip.is-locate {
+  transition: all 0.16s var(--ease);
+}
+.q-dock-chip.is-locate:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.q-dock-chip.is-locate.is-ready {
+  border-color: color-mix(in srgb, var(--sage) 45%, var(--line-strong));
+  color: var(--ink);
+}
+.q-dock-chip.is-locate.is-away {
+  background: var(--sage-soft);
+  border-color: color-mix(in srgb, var(--sage) 65%, transparent);
+  color: var(--sage-ink, var(--sage));
+  font-weight: 600;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sage) 18%, transparent);
+}
 
 .q-dock-player {
   display: flex;
@@ -4804,8 +4822,26 @@ a:hover .mark-star {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  border: 0;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+  transition: background 0.15s var(--ease);
+}
+.q-dock-now.is-clickable {
+  cursor: pointer;
+}
+.q-dock-now.is-clickable:hover {
+  background: color-mix(in srgb, var(--line) 65%, transparent);
 }
 .q-dock-now b {
+  max-width: 100%;
   font-size: 13.5px;
   white-space: nowrap;
   overflow: hidden;
@@ -5035,6 +5071,21 @@ a:hover .mark-star {
     bottom: calc(8px + var(--tab));
     padding: 8px 10px;
     gap: 7px;
+  }
+  .q-dock-top {
+    gap: 6px;
+  }
+  .q-mode-switch button {
+    font-size: 12px;
+    padding: 3px 8px;
+  }
+  .q-dock-shortcuts {
+    gap: 5px;
+  }
+  .q-dock-chip {
+    padding: 4px 8px;
+    font-size: 12px;
+    gap: 4px;
   }
   .q-dock-play {
     width: 34px;

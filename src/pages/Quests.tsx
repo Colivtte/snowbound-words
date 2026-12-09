@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Headphones,
   List,
+  LocateFixed,
   Pause,
   Play,
   PlayCircle,
@@ -445,6 +446,8 @@ function QuestReaderView({
   const bufferHandleRef = useRef<BufferPlaybackHandle | null>(null);
   const ttsWatchdogRef = useRef<number | null>(null);
   const playSeqRef = useRef(0);
+  const locateFlashTimerRef = useRef<number | null>(null);
+  const [activeLineOffscreen, setActiveLineOffscreen] = useState(false);
   const pendingPlayRef = useRef<PendingPlay | null>(null);
   const isPlayingRef = useRef(isPlaying);
   const continuousRef = useRef(continuous);
@@ -551,9 +554,56 @@ function QuestReaderView({
     () => () => {
       stopPlayback();
       clearQuestMediaSession();
+      if (locateFlashTimerRef.current !== null) {
+        window.clearTimeout(locateFlashTimerRef.current);
+        locateFlashTimerRef.current = null;
+      }
     },
     [stopPlayback],
   );
+
+  // Track whether the active dialogue line is outside the visible reading area (purely for highlighting the one-shot 追踪 button)
+  useEffect(() => {
+    if (!playingLineId || !quest) {
+      setActiveLineOffscreen(false);
+      return;
+    }
+    const el = document.getElementById(`line-${playingLineId}`);
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setActiveLineOffscreen(false);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setActiveLineOffscreen(!entry.isIntersecting);
+      },
+      { rootMargin: "-72px 0px -156px 0px", threshold: 0.15 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [playingLineId, quest, stepIndex, voicedOnly]);
+
+  // One-shot jump back to the currently playing line (never locks or hijacks user scrolling)
+  const locateActiveLine = useCallback(() => {
+    if (!playingLineId) return;
+    const el = document.getElementById(`line-${playingLineId}`);
+    if (!el) {
+      toast("当前播放语音不在当前列表中");
+      return;
+    }
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove("is-flash");
+    void el.offsetWidth;
+    el.classList.add("is-flash");
+    if (locateFlashTimerRef.current !== null) {
+      window.clearTimeout(locateFlashTimerRef.current);
+    }
+    locateFlashTimerRef.current = window.setTimeout(() => {
+      el.classList.remove("is-flash");
+      locateFlashTimerRef.current = null;
+    }, 1600);
+  }, [playingLineId]);
 
   // Update playback rate live for both HTMLAudioElement and Web Audio buffer playback
   useEffect(() => {
@@ -670,8 +720,8 @@ function QuestReaderView({
       setIsPlaying(true);
       duck(true);
 
-      const el = document.getElementById(`line-${line.id}`);
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      // Intentionally do NOT force-scroll here so users can freely read other lines while listening;
+      // the dock's one-shot 「追踪」 button jumps back to the playing line on demand.
 
       // Persist exact playback progress (quest + step + dialogue line) for 1-tap resume
       const curQuest = latestRef.current.quest;
@@ -1291,6 +1341,15 @@ function QuestReaderView({
           </div>
 
           <div className="q-dock-shortcuts">
+            <button
+              className={`q-dock-chip is-locate ${activeLine ? "is-ready" : ""} ${activeLineOffscreen ? "is-away" : ""}`}
+              onClick={locateActiveLine}
+              disabled={!activeLine}
+              aria-label="追踪当前播放语音"
+              title={activeLine ? "点击回到当前播放语音（单次定位）" : "播放语音后可点击追踪定位"}
+            >
+              <LocateFixed size={14} /> 追踪
+            </button>
             <button className="q-dock-chip" onClick={() => setStepSheetOpen(true)}>
               <List size={14} /> 步骤 {currentStep.index}/{quest.steps.length}
             </button>
@@ -1301,14 +1360,20 @@ function QuestReaderView({
         </div>
 
         <div className="q-dock-player">
-          <div className="q-dock-now">
+          <button
+            type="button"
+            className={`q-dock-now ${activeLine ? "is-clickable" : ""}`}
+            onClick={locateActiveLine}
+            disabled={!activeLine}
+            title={activeLine ? "点击定位到当前播放语音" : undefined}
+          >
             <b>{activeLine ? `${activeLine.speakerZh || activeLine.speakerEn}` : currentStep.titleZh}</b>
             <small>
               {activeLine
                 ? `第 ${activeLinePos}/${playableLines.length} 句${continuous ? (autoAdvance ? " · 自动连播" : " · 本节连播") : ""}`
                 : `${playableLines.length} 句可播放`}
             </small>
-          </div>
+          </button>
 
           <div className="q-dock-controls">
             <button
