@@ -59,6 +59,7 @@ export function EntryView({ entry, mode = "detail", eager = true }: { entry: Ent
   const card = useStore((s) => s.progress.cards[entry.id]);
   const saved = useStore((s) => s.progress.bookmarks.includes(entry.id));
   const accent = useStore((s) => s.settings.accent);
+  const questMode = useStore((s) => s.settings.questMode);
   const topicIdx = atlas.topics.findIndex((t) => t[0] === entry.topic);
   const topic = atlas.topics[topicIdx];
   const exUrls = [atlas.audio(entry, "ex"), atlas.audio(entry, "ex2")];
@@ -79,6 +80,63 @@ export function EntryView({ entry, mode = "detail", eager = true }: { entry: Ent
       live = false;
     };
   }, [entry.id]);
+
+  const regularExamples =
+    entry.ex.length > 0 ? (
+      <section className="block">
+        <h3 className="eyebrow">例句</h3>
+        <ul className="examples">
+          {entry.ex.map((x, i) => (
+            <li key={i}>
+              {entry.ex.length > 1 && <span className={`ex-tag ${i ? "is-ielts" : ""}`}>{i ? "雅思语境" : "日常"}</span>}
+              <p className="ex-en" lang="en">
+                <Highlight text={x.en} word={entry.w} />
+                <Speak url={exUrls[i] ?? null} text={x.en} accent={i === 1 && exUrls[1] ? "us" : accent} size="sm" className="ex-speak" />
+              </p>
+              <p className="ex-zh">{x.zh}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null;
+
+  const questExamples =
+    occurrences.length > 0 ? (
+      <section className="block quest-occ">
+        <h3 className="eyebrow quest-occ-title">
+          <Headphones size={13} /> 原神剧情原声语境（{occurrences.length} 处）
+        </h3>
+        <ul className="examples">
+          {occurrences.slice(0, 3).map((occ) => (
+            <li key={occ.lineId} className="quest-occ-item">
+              <div className="quest-occ-meta">
+                <span className="ex-tag is-quest">
+                  {occ.questTitleZh} · {occ.speakerEn}
+                  {occ.speakerZh && occ.speakerZh !== occ.speakerEn ? ` (${occ.speakerZh})` : ""}
+                </span>
+                <button
+                  type="button"
+                  className="quest-occ-jump"
+                  onClick={() =>
+                    go(
+                      { page: "quests", id: occ.questId, step: occ.stepIndex, line: occ.lineId },
+                      null,
+                    )
+                  }
+                >
+                  查看上下文 <ExternalLink size={12} />
+                </button>
+              </div>
+              <p className="ex-en" lang="en">
+                <Highlight text={occ.en} word={entry.w} />
+                <Speak url={occ.audioUrl} text={occ.en} accent="us" size="sm" className="ex-speak" />
+              </p>
+              {occ.zh && <p className="ex-zh">{occ.zh}</p>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null;
 
   return (
     <article className={`entry entry-${mode}`}>
@@ -129,59 +187,16 @@ export function EntryView({ entry, mode = "detail", eager = true }: { entry: Ent
           ))}
         </ol>
 
-        {entry.ex.length > 0 && (
-          <section className="block">
-            <h3 className="eyebrow">例句</h3>
-            <ul className="examples">
-              {entry.ex.map((x, i) => (
-                <li key={i}>
-                  {entry.ex.length > 1 && <span className={`ex-tag ${i ? "is-ielts" : ""}`}>{i ? "雅思语境" : "日常"}</span>}
-                  <p className="ex-en" lang="en">
-                    <Highlight text={x.en} word={entry.w} />
-                    <Speak url={exUrls[i] ?? null} text={x.en} accent={i === 1 && exUrls[1] ? "us" : accent} size="sm" className="ex-speak" />
-                  </p>
-                  <p className="ex-zh">{x.zh}</p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {occurrences.length > 0 && (
-          <section className="block quest-occ">
-            <h3 className="eyebrow quest-occ-title">
-              <Headphones size={13} /> 原神剧情原声语境（{occurrences.length} 处）
-            </h3>
-            <ul className="examples">
-              {occurrences.slice(0, 3).map((occ) => (
-                <li key={occ.lineId} className="quest-occ-item">
-                  <div className="quest-occ-meta">
-                    <span className="ex-tag is-quest">
-                      {occ.questTitleZh} · {occ.speakerEn}
-                      {occ.speakerZh && occ.speakerZh !== occ.speakerEn ? ` (${occ.speakerZh})` : ""}
-                    </span>
-                    <button
-                      type="button"
-                      className="quest-occ-jump"
-                      onClick={() =>
-                        go(
-                          { page: "quests", id: occ.questId, step: occ.stepIndex, line: occ.lineId },
-                          null,
-                        )
-                      }
-                    >
-                      查看上下文 <ExternalLink size={12} />
-                    </button>
-                  </div>
-                  <p className="ex-en" lang="en">
-                    <Highlight text={occ.en} word={entry.w} />
-                    <Speak url={occ.audioUrl} text={occ.en} accent="us" size="sm" className="ex-speak" />
-                  </p>
-                  {occ.zh && <p className="ex-zh">{occ.zh}</p>}
-                </li>
-              ))}
-            </ul>
-          </section>
+        {questMode ? (
+          <>
+            {questExamples}
+            {regularExamples}
+          </>
+        ) : (
+          <>
+            {regularExamples}
+            {questExamples}
+          </>
         )}
 
         {entry.col.length > 0 && (

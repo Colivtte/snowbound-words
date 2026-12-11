@@ -1,11 +1,11 @@
-import { ArrowRight, Check, Lightbulb, RotateCcw, Share2, Volume2, X } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Lightbulb, RotateCcw, Share2, Volume2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { prefetch, useAtlas, useEntry } from "../atlas/context";
 import type { Entry, WordRef } from "../atlas/types";
 import { play, stopAudio } from "../lib/audio";
 import { burst } from "../lib/burst";
 import { cue } from "../lib/sound";
-import { go } from "../lib/router";
+import { go, openWord } from "../lib/router";
 import { gap, normalize } from "../lib/text";
 import { useQuestWordIds } from "../quests/data";
 import { answer, advance, buildSession, gradeFor, sessionStats } from "../store/session";
@@ -16,6 +16,7 @@ import { Illustration } from "../ui/Illustration";
 import { Galaxy } from "../galaxy/Galaxy";
 import { AmbiencePicker } from "../ui/Ambience";
 import { Ring } from "../ui/Ring";
+import { Sheet } from "../ui/Sheet";
 import { Speak } from "../ui/Speak";
 import { shareSession } from "../ui/shareSession";
 
@@ -147,7 +148,28 @@ function Quiz({ step, session }: { step: Step & { kind: QuizKind }; session: Act
   const pending = session.pending;
   const elapsed = useStepTimer();
   const [hints, setHints] = useState(0);
+  const [inspectWordId, setInspectWordId] = useState<string | null>(null);
+  const autoOpenTimerRef = useRef<number | null>(null);
   const options = useMemo(() => (step.options ?? []).map((id) => atlas.byId.get(id)!).filter(Boolean), [atlas, step.options]);
+
+  useEffect(
+    () => () => {
+      if (autoOpenTimerRef.current !== null) {
+        window.clearTimeout(autoOpenTimerRef.current);
+        autoOpenTimerRef.current = null;
+      }
+    },
+    [],
+  );
+
+  const openInspect = useCallback((id: string) => {
+    if (autoOpenTimerRef.current !== null) {
+      window.clearTimeout(autoOpenTimerRef.current);
+      autoOpenTimerRef.current = null;
+    }
+    if (store.get().settings.sfx) void cue("page");
+    setInspectWordId(id);
+  }, []);
 
   const submit = useCallback(
     (value: string, correct: boolean) => {
@@ -161,11 +183,23 @@ function Quiz({ step, session }: { step: Step & { kind: QuizKind }; session: Act
       if (settings.sfx) void cue(correct ? "correct" : "wrong");
       answer(atlas, step, correct, gradeFor(step.kind, correct, ms, hints > 0), value);
       if (entry) void play(atlas.audio(entry, settings.accent), entry.w, settings.accent);
+      if (!correct) {
+        if (autoOpenTimerRef.current !== null) window.clearTimeout(autoOpenTimerRef.current);
+        autoOpenTimerRef.current = window.setTimeout(() => {
+          autoOpenTimerRef.current = null;
+          setInspectWordId(ref.id);
+        }, 380);
+      }
     },
-    [pending, elapsed, settings, atlas, step, hints, entry],
+    [pending, elapsed, settings, atlas, step, hints, entry, ref.id],
   );
 
   const next = useCallback(() => {
+    if (autoOpenTimerRef.current !== null) {
+      window.clearTimeout(autoOpenTimerRef.current);
+      autoOpenTimerRef.current = null;
+    }
+    setInspectWordId(null);
     stopAudio();
     advance(elapsed());
   }, [elapsed]);
@@ -175,7 +209,9 @@ function Quiz({ step, session }: { step: Step & { kind: QuizKind }; session: Act
   }, [step.kind, entry, atlas, settings.accent, pending]);
 
   const keys: Record<string, () => void> = {};
-  if (pending) {
+  if (inspectWordId) {
+    keys.Enter = next;
+  } else if (pending) {
     keys.Enter = next;
     keys[" "] = next;
   } else if (step.kind !== "spell") {
@@ -244,11 +280,17 @@ function Quiz({ step, session }: { step: Step & { kind: QuizKind }; session: Act
             const cls = pending ? (isAnswer ? "is-answer" : chosen ? "is-chosen" : "is-dim") : "";
             return (
               <li key={o.id}>
-                <button className={`option ${cls}`} data-option={o.id} onClick={() => submit(o.id, isAnswer)} disabled={!!pending}>
+                <button
+                  className={`option ${cls} ${pending ? "is-inspectable" : ""}`}
+                  data-option={o.id}
+                  onClick={() => (pending ? openInspect(o.id) : submit(o.id, isAnswer))}
+                  title={pending ? `点击查看 ${o.word} 详情` : undefined}
+                >
                   <kbd>{i + 1}</kbd>
                   <span lang={step.kind === "meaning" ? "zh" : "en"}>{step.kind === "meaning" ? o.zh : o.word}</span>
                   {pending && isAnswer && <Check size={20} className="option-mark" />}
                   {pending && chosen && !isAnswer && <X size={20} className="option-mark" />}
+                  {pending && <ChevronRight size={16} className="option-inspect-icon" aria-hidden="true" />}
                 </button>
               </li>
             );
@@ -256,7 +298,28 @@ function Quiz({ step, session }: { step: Step & { kind: QuizKind }; session: Act
         </ul>
       )}
 
-      {pending && <Feedback entry={entry} refw={ref} correct={pending.correct} onNext={next} />}
+      {pending && (
+        <Feedback
+          entry={entry}
+          refw={ref}
+          correct={pending.correct}
+          onInspect={() => openInspect(entry.id)}
+          onNext={next}
+        />
+      )}
+
+      {pending && (
+        <QuizWordSheet
+          wordId={inspectWordId}
+          currentEntry={entry}
+          pending={pending}
+          step={step}
+          onClose={() => setInspectWordId(null)}
+          onSelectWord={openInspect}
+          onBackToCurrent={() => openInspect(entry.id)}
+          onNext={next}
+        />
+      )}
     </div>
   );
 }
@@ -343,37 +406,162 @@ function SpellInput({ entry, pending, hints, onHint, onSubmit }: { entry: Entry;
   );
 }
 
-function Feedback({ entry, refw, correct, onNext }: { entry: Entry; refw: WordRef; correct: boolean; onNext: () => void }) {
+function Feedback({
+  entry,
+  refw,
+  correct,
+  onInspect,
+  onNext,
+}: {
+  entry: Entry;
+  refw: WordRef;
+  correct: boolean;
+  onInspect: () => void;
+  onNext: () => void;
+}) {
   const atlas = useAtlas();
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => btn.current?.focus({ preventScroll: true }), []);
   return (
     <div className={`feedback ${correct ? "is-right" : "is-wrong"}`} role="status">
       <div className="feedback-inner">
-        <Illustration src={atlas.img(entry, "thumb")} word={entry.w} topic={refw.topic} className="feedback-art" />
-        <div className="feedback-text">
-          <p className="feedback-verdict">{correct ? "答对了" : "没关系，记住它"}</p>
-          <p className="feedback-word">
-            <b lang="en">{entry.w}</b>
-            <span className="ipa">{entry.uk || entry.us}</span>
-          </p>
-          <p className="feedback-zh">
-            {entry.senses
-              .slice(0, 2)
-              .map((s) => `${s.pos} ${s.zh}`)
-              .join("　")}
-          </p>
-          {entry.ex[0] && (
-            <p className="feedback-ex" lang="en">
-              <Highlight text={entry.ex[0].en} word={entry.w} />
+        <button
+          type="button"
+          className="feedback-main"
+          onClick={onInspect}
+          aria-label={`查看 ${entry.w} 单词详情`}
+          title={`点击查看 ${entry.w} 完整详情`}
+        >
+          <Illustration src={atlas.img(entry, "thumb")} word={entry.w} topic={refw.topic} className="feedback-art" />
+          <div className="feedback-text">
+            <div className="feedback-head">
+              <p className="feedback-verdict">{correct ? "答对了" : "没关系，记住它"}</p>
+              <span className="feedback-detail-cue">
+                详情 <ChevronRight size={14} />
+              </span>
+            </div>
+            <p className="feedback-word">
+              <b lang="en">{entry.w}</b>
+              <span className="ipa">{entry.uk || entry.us}</span>
             </p>
-          )}
-        </div>
+            <p className="feedback-zh">
+              {entry.senses
+                .slice(0, 2)
+                .map((s) => `${s.pos} ${s.zh}`)
+                .join("　")}
+            </p>
+            {entry.ex[0] && (
+              <p className="feedback-ex" lang="en">
+                <Highlight text={entry.ex[0].en} word={entry.w} />
+              </p>
+            )}
+          </div>
+        </button>
         <button ref={btn} className={`btn btn-xl ${correct ? "btn-sage" : "btn-terra"}`} onClick={onNext}>
           继续 <ArrowRight size={20} />
         </button>
       </div>
     </div>
+  );
+}
+
+function QuizWordSheet({
+  wordId,
+  currentEntry,
+  pending,
+  step,
+  onClose,
+  onSelectWord,
+  onBackToCurrent,
+  onNext,
+}: {
+  wordId: string | null;
+  currentEntry: Entry;
+  pending: { correct: boolean; value: string };
+  step: Step & { kind: QuizKind };
+  onClose: () => void;
+  onSelectWord: (id: string) => void;
+  onBackToCurrent: () => void;
+  onNext: () => void;
+}) {
+  const atlas = useAtlas();
+  const isCurrent = wordId === currentEntry.id;
+  const { entry: fetchedEntry, error } = useEntry(wordId && !isCurrent ? wordId : null);
+  const shownEntry = isCurrent ? currentEntry : fetchedEntry;
+  const chosenRef = step.kind !== "spell" && !pending.correct ? atlas.byId.get(pending.value) : undefined;
+
+  useEffect(() => {
+    if (!wordId) return;
+    const resetScroll = () => {
+      const sheet = document.querySelector<HTMLElement>(".quiz-detail-sheet");
+      if (sheet) sheet.scrollTop = 0;
+    };
+    resetScroll();
+    const raf = requestAnimationFrame(resetScroll);
+    return () => cancelAnimationFrame(raf);
+  }, [wordId]);
+
+  const label = shownEntry ? `${shownEntry.w} 单词详情` : "单词详情";
+  return (
+    <Sheet open={!!wordId} onClose={onClose} label={label} wide className="quiz-detail-sheet">
+      {isCurrent ? (
+        <div className={`quiz-sheet-banner ${pending.correct ? "is-right" : "is-wrong"}`}>
+          <div className="quiz-sheet-banner-main">
+            <strong>{pending.correct ? "答对了 · 单词详情" : "答错了 · 记住这个词"}</strong>
+            {!pending.correct && chosenRef && chosenRef.id !== currentEntry.id && (
+              <p className="quiz-sheet-compare">
+                你选了：
+                <button type="button" className="quiz-sheet-inline-link" onClick={() => onSelectWord(chosenRef.id)}>
+                  <span lang="en">{chosenRef.word}</span>
+                  <small>（{chosenRef.zh}）</small>
+                </button>
+              </p>
+            )}
+            {!pending.correct && step.kind === "spell" && (
+              <p className="quiz-sheet-compare">
+                你的拼写：<code className="quiz-sheet-typed">{pending.value}</code>
+                {" → "}正确：<code className="quiz-sheet-target">{currentEntry.w}</code>
+              </p>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="quiz-sheet-banner is-distractor">
+          <div className="quiz-sheet-banner-main">
+            <strong>干扰项参考</strong>
+            <p className="quiz-sheet-compare">
+              本题正确词为 <b lang="en">{currentEntry.w}</b>
+            </p>
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onBackToCurrent}>
+            看本题词
+          </button>
+        </div>
+      )}
+
+      {shownEntry ? (
+        <EntryView key={shownEntry.id} entry={shownEntry} mode="detail" />
+      ) : error ? (
+        <p className="sheet-error">{error}</p>
+      ) : (
+        <span className="spinner" />
+      )}
+
+      <footer className="quiz-sheet-foot">
+        {isCurrent ? (
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            查看原题
+          </button>
+        ) : (
+          <button type="button" className="btn btn-ghost" onClick={onBackToCurrent}>
+            回到 {currentEntry.w}
+          </button>
+        )}
+        <button type="button" className={`btn btn-xl ${pending.correct ? "btn-sage" : "btn-terra"}`} onClick={onNext}>
+          继续 <ArrowRight size={20} />
+        </button>
+      </footer>
+    </Sheet>
   );
 }
 
@@ -430,9 +618,11 @@ function Summary({ session }: { session: ActiveSession }) {
         <ul className="summary-words">
           {words.map((w) => (
             <li key={w.id} className={session.graded[w.id] === Rating.Again ? "is-wrong" : ""}>
-              <Illustration src={atlas.img(w, "thumb")} word={w.word} topic={w.topic} />
-              <span lang="en">{w.word}</span>
-              <small>{w.zh}</small>
+              <button type="button" className="summary-word-btn" onClick={() => openWord(w.id)} title={`查看 ${w.word} 详情`}>
+                <Illustration src={atlas.img(w, "thumb")} word={w.word} topic={w.topic} />
+                <span lang="en">{w.word}</span>
+                <small>{w.zh}</small>
+              </button>
             </li>
           ))}
         </ul>

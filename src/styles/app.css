@@ -2543,6 +2543,23 @@ code {
 .option.is-dim {
   opacity: 0.45;
 }
+.option.is-inspectable {
+  cursor: pointer;
+}
+.option.is-inspectable.is-dim:hover {
+  opacity: 0.92;
+  border-color: var(--ink-3);
+}
+.option-inspect-icon {
+  flex: none;
+  color: var(--ink-3);
+  opacity: 0.55;
+  transition: transform 0.16s var(--ease), opacity 0.16s var(--ease);
+}
+.option.is-inspectable:hover .option-inspect-icon {
+  opacity: 1;
+  transform: translateX(2px);
+}
 .option-mark {
   flex: none;
 }
@@ -2647,7 +2664,7 @@ code {
 }
 .feedback-inner {
   display: grid;
-  grid-template-columns: 64px 1fr;
+  grid-template-columns: 1fr;
   gap: 14px 16px;
   align-items: center;
   padding: 18px;
@@ -2656,6 +2673,53 @@ code {
   border: 1px solid var(--line);
   border-bottom: 0;
   box-shadow: 0 -20px 50px -30px rgba(30, 38, 64, 0.4);
+}
+.feedback-main {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 14px 16px;
+  align-items: center;
+  width: 100%;
+  padding: 6px;
+  margin: -6px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s var(--ease), transform 0.16s var(--ease);
+}
+.feedback-main:hover {
+  background: color-mix(in srgb, var(--line) 55%, transparent);
+}
+.feedback-main:active {
+  transform: scale(0.992);
+}
+.feedback-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.feedback-detail-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 8px 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  border: 1px solid var(--line-strong);
+  flex-shrink: 0;
+  transition: border-color 0.16s var(--ease), color 0.16s var(--ease);
+}
+.feedback-main:hover .feedback-detail-cue {
+  color: var(--ink);
+  border-color: var(--ink-3);
 }
 .feedback.is-right .feedback-inner {
   background: color-mix(in oklab, var(--sage-soft) 70%, var(--card));
@@ -2712,11 +2776,14 @@ code {
     margin-bottom: -40px;
   }
   .feedback-inner {
-    grid-template-columns: 84px 1fr auto;
+    grid-template-columns: 1fr auto;
     border-radius: 26px;
     margin-bottom: 24px;
     border-bottom: 1px solid var(--line);
     padding: 18px 18px 18px 18px;
+  }
+  .feedback-main {
+    grid-template-columns: 84px 1fr;
   }
   .feedback-art {
     width: 84px;
@@ -2727,6 +2794,121 @@ code {
   .feedback .btn {
     grid-column: auto;
     width: auto;
+    min-width: 180px;
+  }
+}
+
+/* Quiz word detail sheet */
+.quiz-detail-sheet {
+  padding-bottom: 0 !important;
+}
+.quiz-sheet-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 44px 16px 0;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+}
+.quiz-sheet-banner.is-wrong {
+  background: color-mix(in oklab, var(--terra-soft) 72%, var(--card));
+  border-color: color-mix(in srgb, var(--terra) 42%, var(--line));
+}
+.quiz-sheet-banner.is-right {
+  background: color-mix(in oklab, var(--sage-soft) 72%, var(--card));
+  border-color: color-mix(in srgb, var(--sage) 42%, var(--line));
+}
+.quiz-sheet-banner.is-distractor {
+  background: color-mix(in oklab, var(--ochre-soft) 68%, var(--card));
+  border-color: color-mix(in srgb, var(--ochre) 42%, var(--line));
+}
+.quiz-sheet-banner-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.quiz-sheet-banner-main strong {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.quiz-sheet-banner.is-wrong strong {
+  color: var(--terra-ink);
+}
+.quiz-sheet-banner.is-right strong {
+  color: var(--sage-ink);
+}
+.quiz-sheet-compare {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.quiz-sheet-inline-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease);
+}
+.quiz-sheet-inline-link:hover {
+  border-color: var(--ink-3);
+}
+.quiz-sheet-inline-link small {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.quiz-sheet-typed,
+.quiz-sheet-target {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+.quiz-sheet-typed {
+  background: color-mix(in srgb, var(--terra) 16%, transparent);
+  color: var(--terra-ink);
+  text-decoration: line-through;
+}
+.quiz-sheet-target {
+  background: color-mix(in srgb, var(--sage) 18%, transparent);
+  color: var(--sage-ink);
+  font-weight: 600;
+}
+.quiz-sheet-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 24px calc(-1 * var(--gutter)) 0;
+  padding: 14px var(--gutter) calc(16px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--line);
+}
+.quiz-sheet-foot .btn-xl {
+  flex: 1;
+}
+@media (min-width: 760px) {
+  .quiz-sheet-foot {
+    margin: 28px -36px 0;
+    padding: 16px 36px 20px;
+  }
+  .quiz-sheet-foot .btn-xl {
+    flex: 0 0 auto;
     min-width: 180px;
   }
 }
@@ -2796,9 +2978,28 @@ code {
 }
 .summary-words li {
   display: grid;
-  gap: 2px;
   min-width: 0;
   animation: page-in 0.5s var(--ease) both;
+}
+.summary-word-btn {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+  padding: 4px;
+  margin: -4px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s var(--ease), background-color 0.16s var(--ease);
+}
+.summary-word-btn:hover {
+  transform: translateY(-2px);
+  background: color-mix(in srgb, var(--line) 45%, transparent);
 }
 .summary-words li:nth-child(n) {
   animation-delay: calc(var(--i, 0) * 30ms);
