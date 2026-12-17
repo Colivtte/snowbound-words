@@ -90,7 +90,8 @@ function readAutoAdvance(): boolean {
 
 function getPlayableLines(step: QuestStep | null | undefined, voicedOnly: boolean): QuestLine[] {
   if (!step) return [];
-  return step.lines.filter((l) => l.kind === "dialogue" && (voicedOnly ? !!l.audioUrl : !!(l.audioUrl || l.en)));
+  const onlyVoiced = voicedOnly && step.voicedCount > 0;
+  return step.lines.filter((l) => l.kind === "dialogue" && (onlyVoiced ? !!l.audioUrl : !!(l.audioUrl || l.en)));
 }
 
 export function QuestsPage({ route }: { route: Extract<Route, { page: "quests" }> }) {
@@ -136,7 +137,7 @@ export function QuestsPage({ route }: { route: Extract<Route, { page: "quests" }
 
 function QuestListView({ index }: { index: QuestIndex }) {
   const [query, setQuery] = useState("");
-  const [actFilter, setActFilter] = useState<"all" | "act5" | "act6">("all");
+  const [actFilter, setActFilter] = useState<"all" | "act5" | "act6" | "act7" | "act8">("all");
   const [loadedQuests, setLoadedQuests] = useState<QuestData[]>([]);
   const questProgress = useQuestProgress();
   const lastHeard = useMemo(() => {
@@ -196,6 +197,8 @@ function QuestListView({ index }: { index: QuestIndex }) {
 
   const act5Count = useMemo(() => index.quests.filter((q) => q.act === "act5").length, [index.quests]);
   const act6Count = useMemo(() => index.quests.filter((q) => q.act === "act6").length, [index.quests]);
+  const act7Count = useMemo(() => index.quests.filter((q) => q.act === "act7").length, [index.quests]);
+  const act8Count = useMemo(() => index.quests.filter((q) => q.act === "act8").length, [index.quests]);
 
   return (
     <div className="q-page">
@@ -344,6 +347,22 @@ function QuestListView({ index }: { index: QuestIndex }) {
                 第六幕 · 寄自彼岸的昨日 ({act6Count})
               </button>
             )}
+            {act7Count > 0 && (
+              <button
+                className={`q-pill ${actFilter === "act7" ? "is-on" : ""}`}
+                onClick={() => setActFilter("act7")}
+              >
+                第七幕 · 致无垢的黎明 ({act7Count})
+              </button>
+            )}
+            {act8Count > 0 && (
+              <button
+                className={`q-pill ${actFilter === "act8" ? "is-on" : ""}`}
+                onClick={() => setActFilter("act8")}
+              >
+                第八幕 · 她所眷爱的世界 ({act8Count})
+              </button>
+            )}
           </div>
         </div>
 
@@ -399,7 +418,8 @@ function QuestListView({ index }: { index: QuestIndex }) {
                 <footer className="q-card-foot">
                   <div className="q-card-metrics">
                     <span>
-                      <Headphones size={14} /> {q.stats.voiced} 句原声
+                      <Headphones size={14} />{" "}
+                      {q.stats.voiced > 0 ? `${q.stats.voiced} 句原声` : `${q.stats.lines} 句双语 · 系统朗读`}
                     </span>
                     <span>
                       <BookMarked size={14} /> {q.stats.uniqueWords} 个联动词
@@ -536,14 +556,17 @@ function QuestReaderView({
     return quest.steps.find((s) => s.index === stepIndex) ?? quest.steps[0] ?? null;
   }, [quest, questId, stepIndex]);
 
+  const effectiveVoicedOnly = voicedOnly && (currentStep?.voicedCount ?? 0) > 0;
+  voicedOnlyRef.current = effectiveVoicedOnly;
+
   const visibleLines = useMemo(() => {
     if (!currentStep) return [];
-    return voicedOnly ? currentStep.lines.filter((l) => !!l.audioUrl) : currentStep.lines;
-  }, [currentStep, voicedOnly]);
+    return effectiveVoicedOnly ? currentStep.lines.filter((l) => !!l.audioUrl) : currentStep.lines;
+  }, [currentStep, effectiveVoicedOnly]);
 
   const playableLines = useMemo(
-    () => getPlayableLines(currentStep, voicedOnly),
-    [currentStep, voicedOnly],
+    () => getPlayableLines(currentStep, effectiveVoicedOnly),
+    [currentStep, effectiveVoicedOnly],
   );
 
   const stopPlayback = useCallback(() => {
@@ -1205,7 +1228,10 @@ function QuestReaderView({
       <div className="q-step-banner">
         <div>
           <p className="eyebrow">
-            步骤 {currentStep.index} / {quest.steps.length} · {currentStep.voicedCount} 句原声配音
+            步骤 {currentStep.index} / {quest.steps.length} ·{" "}
+            {currentStep.voicedCount > 0
+              ? `${currentStep.voicedCount} 句原声配音`
+              : `${currentStep.lines.length} 句双语台词（原声待 Wiki 补充，当前支持系统朗读）`}
           </p>
           <h2>{currentStep.titleZh}</h2>
           <p className="q-step-banner-en" lang="en">
@@ -1533,7 +1559,7 @@ function QuestReaderView({
                     <b>{s.titleZh}</b>
                     <small lang="en">{s.titleEn}</small>
                   </div>
-                  <span className="chip">{s.voicedCount} 句配音</span>
+                  <span className="chip">{s.voicedCount > 0 ? `${s.voicedCount} 句配音` : `${s.lines.length} 句双语`}</span>
                 </button>
               </li>
             ))}
