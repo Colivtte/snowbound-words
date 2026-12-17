@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Accent } from "../atlas/types";
 import { getQuestProgress, restoreQuestProgress } from "../quests/progress";
+import { getSavedQuestLines, restoreSavedQuestLines } from "../quests/savedLines";
 import type { CardState, Grade } from "./srs";
 
 export type QuizKind = "meaning" | "picture" | "listen" | "spell";
@@ -31,7 +32,7 @@ export interface DayStat {
 
 export interface TypingRound {
   at: number;
-  mode: "word" | "sentence" | "dictation";
+  mode: "word" | "sentence" | "dictation" | "cloze";
   items: number;
   wpm: number;
   accuracy: number;
@@ -154,7 +155,7 @@ export function sanitizeProgress(v: unknown, datasetId: string): Progress {
     out.typing = v.typing
       .filter(
         (t): t is TypingRound =>
-          isObj(t) && num(t.at, 0) && ["word", "sentence", "dictation"].includes(t.mode as string) && num(t.items, 0) && num(t.wpm, 0, 400) && num(t.accuracy, 0, 100),
+          isObj(t) && num(t.at, 0) && ["word", "sentence", "dictation", "cloze"].includes(t.mode as string) && num(t.items, 0) && num(t.wpm, 0, 400) && num(t.accuracy, 0, 100),
       )
       .slice(-500);
   const s = v.session;
@@ -323,6 +324,7 @@ export function exportBackup() {
       progress: { ...progress, session: null },
       settings,
       questProgress: getQuestProgress(),
+      savedQuestLines: getSavedQuestLines(),
     },
     null,
     1,
@@ -349,6 +351,7 @@ export function importBackup(text: string): { ok: true; cards: number } | { ok: 
   const progress = sanitizeProgress({ ...data.progress, session: null }, id);
   state = { ...state, progress, settings: { ...sanitizeSettings(data.settings), onboarded: true } };
   if (data.questProgress) restoreQuestProgress(data.questProgress);
+  if (data.savedQuestLines) restoreSavedQuestLines(data.savedQuestLines);
   emit();
   markDirty();
   flush();

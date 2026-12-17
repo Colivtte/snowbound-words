@@ -7,11 +7,13 @@ import {
   Headphones,
   List,
   LocateFixed,
+  Moon,
   Pause,
   Play,
   PlayCircle,
   Repeat1,
   Search,
+  Share2,
   SkipBack,
   SkipForward,
   Sparkles,
@@ -34,10 +36,21 @@ import { go, openWord, type Route } from "../lib/router";
 import { duck, getAudioContext } from "../lib/sound";
 import { loadQuest, loadQuestIndex } from "../quests/data";
 import { formatRelativeTime, saveQuestProgress, useQuestProgress } from "../quests/progress";
+import { toggleSavedQuestLine, useSavedQuestLines } from "../quests/savedLines";
+import {
+  consumeSleepTimerStepEnd,
+  formatSleepRemaining,
+  registerSleepTimerExpire,
+  setSleepTimerPreset,
+  setSleepTimerStopAmbience,
+  useSleepTimer,
+  type SleepTimerPreset,
+} from "../quests/sleepTimer";
 import type { QuestData, QuestIndex, QuestLine, QuestStep, QuestWordMatch } from "../quests/types";
 import { buildSession } from "../store/session";
 import { isMastered } from "../store/srs";
 import { store, toggleBookmark, useStore } from "../store/store";
+import { shareQuoteCard } from "../ui/shareQuote";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 
@@ -433,6 +446,10 @@ function QuestReaderView({
   const [peekedLines, setPeekedLines] = useState<Record<string, boolean>>({});
   const [stepSheetOpen, setStepSheetOpen] = useState(false);
   const [vocabSheetOpen, setVocabSheetOpen] = useState(false);
+  const [sleepSheetOpen, setSleepSheetOpen] = useState(false);
+  const savedLines = useSavedQuestLines();
+  const savedLineIds = useMemo(() => new Set(savedLines.map((x) => x.lineId)), [savedLines]);
+  const sleepTimer = useSleepTimer();
 
   // Audio playback state
   const [playingLineId, setPlayingLineId] = useState<string | null>(null);
@@ -559,6 +576,20 @@ function QuestReaderView({
         locateFlashTimerRef.current = null;
       }
     },
+    [stopPlayback],
+  );
+
+  // Sleep timer expiry: pause quest playback and optionally fade out ambience
+  useEffect(
+    () =>
+      registerSleepTimerExpire(({ stopAmbience, reason }) => {
+        stopPlayback();
+        clearQuestMediaSession();
+        if (stopAmbience && store.get().settings.ambience !== "off") {
+          store.settings({ ambience: "off" });
+        }
+        toast(reason === "step" ? "本节已播完，睡眠定时已自动停止" : "睡眠定时已到，已自动停止播放", "ok");
+      }),
     [stopPlayback],
   );
 
@@ -778,6 +809,10 @@ function QuestReaderView({
           const next = idx >= 0 ? curLines[idx + 1] : undefined;
           if (next) {
             playLine(next, true);
+            return;
+          }
+          // Reached end of current step: honor "播完本节停" sleep timer before auto-advancing
+          if (consumeSleepTimerStepEnd()) {
             return;
           }
           // Reached end of current step: auto-advance to next playable step or next episode
@@ -1132,6 +1167,19 @@ function QuestReaderView({
             >
               <Volume2 size={13} /> 仅看有配音
             </button>
+            <button
+              className={`q-pill ${sleepTimer.mode !== "off" ? "is-on" : ""}`}
+              onClick={() => setSleepSheetOpen(true)}
+              aria-pressed={sleepTimer.mode !== "off"}
+              title="设置听剧情睡眠定时关闭"
+            >
+              <Moon size={13} />{" "}
+              {sleepTimer.mode === "minutes"
+                ? formatSleepRemaining(sleepTimer.remainingMs)
+                : sleepTimer.mode === "step"
+                  ? "本节后停"
+                  : "定时关闭"}
+            </button>
           </div>
         </div>
 
@@ -1222,6 +1270,51 @@ function QuestReaderView({
                   {line.speakerZh && line.speakerZh !== line.speakerEn && <span>({line.speakerZh})</span>}
                 </div>
                 <div className="q-line-actions">
+                  <button
+                    type="button"
+                    className={`q-icon-mini ${savedLineIds.has(line.id) ? "is-saved" : ""}`}
+                    onClick={() => {
+                      const savedNow = toggleSavedQuestLine({
+                        lineId: line.id,
+                        questId: quest.id,
+                        questTitleZh: quest.titleZh,
+                        questTitleEn: quest.titleEn,
+                        stepIndex: currentStep.index,
+                        stepTitleZh: currentStep.titleZh,
+                        speakerEn: line.speakerEn,
+                        speakerZh: line.speakerZh,
+                        en: line.en,
+                        zh: line.zh,
+                        audioUrl: line.audioUrl,
+                      });
+                      toast(savedNow ? "已收藏到「我的 → 收藏的剧情金句」" : "已取消台词收藏", savedNow ? "ok" : "info");
+                    }}
+                    aria-pressed={savedLineIds.has(line.id)}
+                    aria-label={savedLineIds.has(line.id) ? "取消收藏台词" : "收藏台词"}
+                    title={savedLineIds.has(line.id) ? "取消收藏这句台词" : "收藏这句台词"}
+                  >
+                    {savedLineIds.has(line.id) ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="q-icon-mini"
+                    onClick={() =>
+                      shareQuoteCard({
+                        lineId: line.id,
+                        questTitleZh: quest.titleZh,
+                        questTitleEn: quest.titleEn,
+                        stepTitleZh: currentStep.titleZh,
+                        speakerEn: line.speakerEn,
+                        speakerZh: line.speakerZh,
+                        en: line.en,
+                        zh: line.zh,
+                      })
+                    }
+                    aria-label="生成台词金句卡"
+                    title="生成雪笺台词金句卡"
+                  >
+                    <Share2 size={14} />
+                  </button>
                   <button
                     className="q-mini-btn"
                     onClick={() => playLine(line, true)}
@@ -1475,6 +1568,69 @@ function QuestReaderView({
         stepVocab={stepVocabIds}
         atlas={atlas}
       />
+
+      {/* Sleep Timer Sheet */}
+      <Sheet open={sleepSheetOpen} onClose={() => setSleepSheetOpen(false)} label="睡眠定时关闭">
+        <div className="q-sheet-body q-sleep-sheet">
+          <h2 className="q-sheet-title">
+            <Moon size={19} /> 睡眠定时关闭
+          </h2>
+          <p className="muted">
+            {sleepTimer.mode === "minutes"
+              ? `倒计时进行中：剩余 ${formatSleepRemaining(sleepTimer.remainingMs)}，到点自动停止播放。`
+              : sleepTimer.mode === "step"
+                ? "已设为播完当前步骤后自动停止，不会跳转下一节。"
+                : "适合睡前磨耳朵，选择倒计时或播完本节后自动停止。"}
+          </p>
+          <div className="q-sleep-grid" role="group" aria-label="定时选项">
+            {(
+              [
+                ["off", "关闭", "不自动停止"],
+                ["step", "播完本节", "当前步骤结束即停"],
+                [15, "15 分钟", "短时小憩"],
+                [30, "30 分钟", "睡前精听"],
+                [45, "45 分钟", "深度伴眠"],
+                [60, "60 分钟", "长篇连播"],
+              ] as [SleepTimerPreset, string, string][]
+            ).map(([preset, title, desc]) => {
+              const active =
+                (preset === "off" && sleepTimer.mode === "off") ||
+                (preset === "step" && sleepTimer.mode === "step") ||
+                (typeof preset === "number" && sleepTimer.mode === "minutes" && sleepTimer.minutes === preset);
+              return (
+                <button
+                  key={String(preset)}
+                  type="button"
+                  className={`q-sleep-option ${active ? "is-on" : ""}`}
+                  onClick={() => {
+                    setSleepTimerPreset(preset);
+                    setSleepSheetOpen(false);
+                    toast(
+                      preset === "off"
+                        ? "已关闭睡眠定时"
+                        : preset === "step"
+                          ? "已设为播完本节后自动停止"
+                          : `已开启 ${preset} 分钟睡眠定时`,
+                      "ok",
+                    );
+                  }}
+                >
+                  <b>{title}</b>
+                  <small>{desc}</small>
+                </button>
+              );
+            })}
+          </div>
+          <label className="q-sleep-toggle">
+            <span>到点同时淡出关闭环境声</span>
+            <input
+              type="checkbox"
+              checked={sleepTimer.stopAmbience}
+              onChange={(e) => setSleepTimerStopAmbience(e.target.checked)}
+            />
+          </label>
+        </div>
+      </Sheet>
     </div>
   );
 }

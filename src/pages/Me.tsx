@@ -1,10 +1,14 @@
-import { Download, RotateCcw, Upload } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { Bookmark, Download, ExternalLink, RotateCcw, Share2, Trash2, Upload } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { useAtlas } from "../atlas/context";
+import { go } from "../lib/router";
 import { useQuestWordIds } from "../quests/data";
+import { removeSavedQuestLine, useSavedQuestLines } from "../quests/savedLines";
 import { isMastered } from "../store/srs";
 import { dayKey, exportBackup, importBackup, resetProgress, setQuestMode, store, useStore, type Settings } from "../store/store";
 import { InstallGuideContent, isNativeApp } from "../ui/InstallGuide";
+import { shareQuoteCard } from "../ui/shareQuote";
+import { Speak } from "../ui/Speak";
 import { toast } from "../ui/Toast";
 import { streakOf } from "./Today";
 
@@ -14,6 +18,8 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
   const settings = useStore((s) => s.settings);
   const saveError = useStore((s) => s.saveError);
   const questWordIds = useQuestWordIds(true);
+  const savedLines = useSavedQuestLines();
+  const [showAllQuotes, setShowAllQuotes] = useState(false);
   const file = useRef<HTMLInputElement>(null);
 
   const questStats = useMemo(() => {
@@ -225,6 +231,86 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
                 </button>
               </div>
             </Field>
+          )}
+        </section>
+
+        <section className="panel panel-saved-quotes">
+          <div className="saved-quotes-head">
+            <div>
+              <h3 className="eyebrow">
+                <Bookmark size={13} /> 收藏的剧情金句（{savedLines.length}）
+              </h3>
+              <p className="muted">在剧情精听中点击台词卡片右上角的书签，即可收藏原声台词，随时重听或生成雪笺台词卡。</p>
+            </div>
+            {savedLines.length === 0 && (
+              <button className="btn btn-ghost btn-sm" onClick={() => go({ page: "quests" })}>
+                去听剧情 →
+              </button>
+            )}
+          </div>
+          {savedLines.length > 0 && (
+            <>
+              <ul className="saved-quotes-list">
+                {(showAllQuotes ? savedLines : savedLines.slice(0, 6)).map((item) => (
+                  <li key={item.lineId} className="saved-quote-card">
+                    <div className="saved-quote-meta">
+                      <span className="ex-tag is-quest">
+                        {item.questTitleZh} · {item.speakerEn}
+                        {item.speakerZh && item.speakerZh !== item.speakerEn ? ` (${item.speakerZh})` : ""}
+                      </span>
+                      <div className="saved-quote-actions">
+                        <Speak url={item.audioUrl} text={item.en} accent="us" size="sm" />
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => shareQuoteCard(item)}
+                          aria-label="生成台词金句卡"
+                          title="生成台词金句卡"
+                        >
+                          <Share2 size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() =>
+                            go({ page: "quests", id: item.questId, step: item.stepIndex, line: item.lineId })
+                          }
+                          aria-label="查看剧情上下文"
+                          title="跳回剧情上下文"
+                        >
+                          <ExternalLink size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => {
+                            removeSavedQuestLine(item.lineId);
+                            toast("已移除收藏台词");
+                          }}
+                          aria-label="移除收藏"
+                          title="取消收藏"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                    <p className="saved-quote-en" lang="en">
+                      {item.en}
+                    </p>
+                    {item.zh && <p className="saved-quote-zh">{item.zh}</p>}
+                  </li>
+                ))}
+              </ul>
+              {savedLines.length > 6 && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm saved-quotes-more"
+                  onClick={() => setShowAllQuotes((v) => !v)}
+                >
+                  {showAllQuotes ? "收起" : `展开全部 ${savedLines.length} 句`}
+                </button>
+              )}
+            </>
           )}
         </section>
 

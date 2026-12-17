@@ -3062,7 +3062,7 @@ code {
 }
 .mode-cards {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 10px;
 }
 .mode-card {
@@ -5799,4 +5799,376 @@ a:hover .mark-star {
   .q-resume-actions {
     flex-shrink: 0;
   }
+}
+
+/* ---------- saved quest quotes & sleep timer ---------- */
+
+.q-icon-mini {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--card-2);
+  color: var(--ink-3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.16s var(--ease);
+}
+.q-icon-mini:hover {
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+.q-icon-mini.is-saved {
+  color: var(--ochre);
+  background: var(--ochre-soft);
+  border-color: color-mix(in srgb, var(--ochre) 52%, transparent);
+}
+
+.q-sleep-sheet .q-sheet-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.q-sleep-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 16px;
+}
+@media (min-width: 560px) {
+  .q-sleep-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.q-sleep-option {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  padding: 13px 14px;
+  border-radius: var(--r-md);
+  border: 1.5px solid var(--line-strong);
+  background: var(--card-2);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: all 0.16s var(--ease);
+}
+.q-sleep-option b {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.q-sleep-option small {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.q-sleep-option:hover {
+  border-color: var(--ink-3);
+}
+.q-sleep-option.is-on {
+  background: var(--sage-soft);
+  border-color: var(--sage);
+  color: var(--ink);
+}
+.q-sleep-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.q-sleep-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--sage);
+  cursor: pointer;
+}
+
+.panel-saved-quotes {
+  grid-column: 1 / -1;
+}
+.saved-quotes-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.saved-quotes-head .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.saved-quotes-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 820px) {
+  .saved-quotes-list {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.saved-quote-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--card-2);
+}
+.saved-quote-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.saved-quote-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.saved-quote-en {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.saved-quote-zh {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.saved-quotes-more {
+  margin-top: 14px;
+}
+
+/* ---------- quest dialogue cloze practice ---------- */
+
+.cloze-stage {
+  max-width: 780px;
+  margin: 18px auto 0;
+  display: grid;
+  gap: 18px;
+}
+.cloze-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cloze-audio-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cloze-sentence {
+  margin: 0;
+  font: 500 clamp(21px, 3.2vw, 27px) / 1.55 var(--serif);
+  color: var(--ink);
+}
+.cloze-blank-slot {
+  display: inline-block;
+  min-width: 96px;
+  padding: 0 10px 2px;
+  margin: 0 4px;
+  border-bottom: 2.5px solid var(--terra);
+  color: var(--terra-ink, var(--terra));
+  font-family: var(--mono);
+  font-size: 0.85em;
+  text-align: center;
+  letter-spacing: 0.04em;
+  cursor: text;
+}
+.cloze-filled {
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.cloze-filled.is-correct {
+  background: var(--sage-soft);
+  color: var(--sage-ink);
+}
+.cloze-filled.is-revealed {
+  background: var(--ochre-soft);
+  color: var(--ink);
+}
+.cloze-zh-line {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.cloze-hint-chip {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--ochre-soft);
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.cloze-notice {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--terra-soft);
+  color: var(--terra-ink);
+  font-size: 13.5px;
+}
+.cloze-form {
+  display: grid;
+  gap: 12px;
+}
+.cloze-input {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  border: 1.5px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 18px var(--mono);
+  outline: none;
+  transition: border-color 0.16s var(--ease);
+}
+.cloze-input:focus {
+  border-color: var(--sage);
+}
+.cloze-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cloze-actions .btn-primary {
+  margin-left: auto;
+}
+.cloze-result {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--card-2);
+}
+.cloze-result.is-correct {
+  background: color-mix(in oklab, var(--sage-soft) 65%, var(--card));
+  border-color: color-mix(in srgb, var(--sage) 45%, var(--line));
+}
+.cloze-result.is-revealed {
+  background: color-mix(in oklab, var(--ochre-soft) 60%, var(--card));
+  border-color: color-mix(in srgb, var(--ochre) 45%, var(--line));
+}
+.cloze-result-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cloze-result-head strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+.cloze-result.is-correct strong {
+  color: var(--sage-ink);
+}
+.cloze-result-word {
+  margin: 4px 0 0;
+  font-size: 14.5px;
+  color: var(--ink-2);
+}
+.cloze-result-word b {
+  font: 600 18px var(--serif);
+  color: var(--ink);
+}
+.cloze-result-lemma {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.cloze-result-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cloze-next-btn {
+  width: 100%;
+}
+.cloze-done {
+  max-width: 780px;
+  margin: 0 auto;
+}
+.cloze-summary-list {
+  list-style: none;
+  margin: 22px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  text-align: left;
+}
+.cloze-summary-item {
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  display: grid;
+  gap: 6px;
+}
+.cloze-summary-item.is-revealed {
+  border-color: color-mix(in srgb, var(--terra) 40%, var(--line));
+}
+.cloze-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cloze-word-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.cloze-word-pill b {
+  font-family: var(--serif);
+  font-size: 15px;
+}
+.cloze-word-pill span {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.cloze-summary-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cloze-summary-en {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.cloze-summary-zh {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
 }
