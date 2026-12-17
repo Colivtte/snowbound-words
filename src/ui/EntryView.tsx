@@ -74,7 +74,22 @@ export function EntryView({ entry, mode = "detail", eager = true }: { entry: Ent
   useEffect(() => {
     let live = true;
     loadWordOccurrences().then((map) => {
-      if (live) setOccurrences(map[entry.id] ?? []);
+      if (!live) return;
+      const raw = map[entry.id] ?? [];
+      // Deduplicate identical dialogue lines across quests/steps (prefer voiced + translated entries)
+      const bySentence = new Map<string, WordOccurrence>();
+      for (const occ of raw) {
+        const key = `${occ.speakerEn.trim().toLowerCase()}::${occ.en.trim().replace(/\s+/g, " ").toLowerCase()}`;
+        const prev = bySentence.get(key);
+        if (!prev) {
+          bySentence.set(key, occ);
+        } else {
+          const prevScore = (prev.audioUrl ? 2 : 0) + (prev.zh.trim() ? 1 : 0);
+          const curScore = (occ.audioUrl ? 2 : 0) + (occ.zh.trim() ? 1 : 0);
+          if (curScore > prevScore) bySentence.set(key, occ);
+        }
+      }
+      setOccurrences([...bySentence.values()]);
     });
     return () => {
       live = false;
