@@ -165,8 +165,10 @@ function QuestListView({ index }: { index: QuestIndex }) {
 
   const matchedLines = useMemo(() => {
     if (!trimmed || !loadedQuests.length) return [];
+    const scopeQuests =
+      actFilter === "all" ? loadedQuests : loadedQuests.filter((q) => q.act === actFilter);
     const hits: { quest: QuestData; step: QuestStep; line: QuestLine }[] = [];
-    for (const quest of loadedQuests) {
+    for (const quest of scopeQuests) {
       for (const step of quest.steps) {
         for (const line of step.lines) {
           if (
@@ -176,13 +178,13 @@ function QuestListView({ index }: { index: QuestIndex }) {
             line.speakerZh.toLowerCase().includes(trimmed)
           ) {
             hits.push({ quest, step, line });
-            if (hits.length >= 40) return hits;
+            if (hits.length >= 80) return hits;
           }
         }
       }
     }
     return hits;
-  }, [trimmed, loadedQuests]);
+  }, [trimmed, loadedQuests, actFilter]);
 
   const filteredQuests = useMemo(() => {
     const byAct =

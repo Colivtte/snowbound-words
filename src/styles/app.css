@@ -5258,6 +5258,17 @@ a:hover .mark-star {
 .quest-occ-jump:hover {
   color: var(--ochre);
 }
+.quest-occ-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 12px;
+}
+.quest-occ-more {
+  margin-top: 12px;
+  width: 100%;
+  justify-content: center;
+}
 
 @media (max-width: 640px) {
   .topbar .logo-text small {

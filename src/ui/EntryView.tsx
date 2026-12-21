@@ -1,5 +1,5 @@
-import { Bookmark, BookmarkCheck, ExternalLink, Headphones, Lightbulb, Share2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Bookmark, BookmarkCheck, ChevronDown, ChevronUp, ExternalLink, Headphones, Lightbulb, Share2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import type { Entry, WordRef } from "../atlas/types";
 import { useAtlas } from "../atlas/context";
 import { splitHighlight, splitPair } from "../lib/text";
@@ -10,7 +10,7 @@ import { toggleBookmark, useStore } from "../store/store";
 import { Illustration } from "./Illustration";
 import { Speak } from "./Speak";
 import { shareWord } from "./share";
-import { go, openWord } from "../lib/router";
+import { currentLocation, go, openWord } from "../lib/router";
 
 export function Highlight({ text, word }: { text: string; word: string }) {
   const parts = splitHighlight(text, word);
@@ -70,9 +70,13 @@ export function EntryView({ entry, mode = "detail", eager = true }: { entry: Ent
   });
   const status = card ? (isMastered(card) ? "已掌握" : "学习中") : null;
   const [occurrences, setOccurrences] = useState<WordOccurrence[]>([]);
+  const [showAllOcc, setShowAllOcc] = useState(false);
+  const [occQuestFilter, setOccQuestFilter] = useState<string>("all");
 
   useEffect(() => {
     let live = true;
+    setShowAllOcc(false);
+    setOccQuestFilter("all");
     loadWordOccurrences().then((map) => {
       if (!live) return;
       const raw = map[entry.id] ?? [];
@@ -89,12 +93,51 @@ export function EntryView({ entry, mode = "detail", eager = true }: { entry: Ent
           if (curScore > prevScore) bySentence.set(key, occ);
         }
       }
-      setOccurrences([...bySentence.values()]);
+      const deduped = [...bySentence.values()];
+
+      // Prioritize occurrences from the quest the user is currently reading, then diversify across distinct quests
+      const loc = currentLocation();
+      const activeQuestId = loc.route.page === "quests" ? loc.route.id : undefined;
+      const activeFirst = activeQuestId
+        ? [
+            ...deduped.filter((o) => o.questId === activeQuestId),
+            ...deduped.filter((o) => o.questId !== activeQuestId),
+          ]
+        : deduped;
+
+      const seenQuests = new Set<string>();
+      const diverseHead: WordOccurrence[] = [];
+      const rest: WordOccurrence[] = [];
+      for (const occ of activeFirst) {
+        if (!seenQuests.has(occ.questId)) {
+          seenQuests.add(occ.questId);
+          diverseHead.push(occ);
+        } else {
+          rest.push(occ);
+        }
+      }
+      setOccurrences([...diverseHead, ...rest]);
     });
     return () => {
       live = false;
     };
   }, [entry.id]);
+
+  const occQuestGroups = useMemo(() => {
+    const counts = new Map<string, { questId: string; titleZh: string; count: number }>();
+    for (const occ of occurrences) {
+      const prev = counts.get(occ.questId);
+      if (prev) prev.count++;
+      else counts.set(occ.questId, { questId: occ.questId, titleZh: occ.questTitleZh, count: 1 });
+    }
+    return [...counts.values()];
+  }, [occurrences]);
+
+  const filteredOccs = useMemo(
+    () => (occQuestFilter === "all" ? occurrences : occurrences.filter((o) => o.questId === occQuestFilter)),
+    [occurrences, occQuestFilter],
+  );
+  const visibleOccs = showAllOcc || occQuestFilter !== "all" ? filteredOccs : filteredOccs.slice(0, 3);
 
   const regularExamples =
     entry.ex.length > 0 ? (
@@ -118,11 +161,34 @@ export function EntryView({ entry, mode = "detail", eager = true }: { entry: Ent
   const questExamples =
     occurrences.length > 0 ? (
       <section className="block quest-occ">
-        <h3 className="eyebrow quest-occ-title">
-          <Headphones size={13} /> 原神剧情原声语境（{occurrences.length} 处）
-        </h3>
+        <div className="quest-occ-head">
+          <h3 className="eyebrow quest-occ-title">
+            <Headphones size={13} /> 原神剧情原声语境（{occurrences.length} 处 · {occQuestGroups.length} 个任务）
+          </h3>
+        </div>
+        {occQuestGroups.length > 1 && (showAllOcc || occQuestFilter !== "all") && (
+          <div className="quest-occ-filters" role="group" aria-label="按剧情任务筛选语境">
+            <button
+              type="button"
+              className={`q-pill ${occQuestFilter === "all" ? "is-on" : ""}`}
+              onClick={() => setOccQuestFilter("all")}
+            >
+              全部 ({occurrences.length})
+            </button>
+            {occQuestGroups.map((g) => (
+              <button
+                key={g.questId}
+                type="button"
+                className={`q-pill ${occQuestFilter === g.questId ? "is-on" : ""}`}
+                onClick={() => setOccQuestFilter(g.questId)}
+              >
+                {g.titleZh} ({g.count})
+              </button>
+            ))}
+          </div>
+        )}
         <ul className="examples">
-          {occurrences.slice(0, 3).map((occ) => (
+          {visibleOccs.map((occ) => (
             <li key={occ.lineId} className="quest-occ-item">
               <div className="quest-occ-meta">
                 <span className="ex-tag is-quest">
@@ -150,6 +216,30 @@ export function EntryView({ entry, mode = "detail", eager = true }: { entry: Ent
             </li>
           ))}
         </ul>
+        {occurrences.length > 3 && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm quest-occ-more"
+            onClick={() => {
+              if (showAllOcc) {
+                setShowAllOcc(false);
+                setOccQuestFilter("all");
+              } else {
+                setShowAllOcc(true);
+              }
+            }}
+          >
+            {showAllOcc ? (
+              <>
+                <ChevronUp size={14} /> 收起语境
+              </>
+            ) : (
+              <>
+                <ChevronDown size={14} /> 展开全部 {occurrences.length} 处剧情语境
+              </>
+            )}
+          </button>
+        )}
       </section>
     ) : null;
 

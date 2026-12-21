@@ -5,15 +5,17 @@ import { useAtlas } from "../atlas/context";
 import type { WordRef } from "../atlas/types";
 import { morphFrom } from "../lib/motion";
 import { go, openWord, type Route } from "../lib/router";
+import { useQuestWordIds } from "../quests/data";
 import { isMastered } from "../store/srs";
 import { useStore } from "../store/store";
 import { Illustration } from "../ui/Illustration";
 import { searchAtlas } from "../ui/Palette";
 import { Speak } from "../ui/Speak";
 
-type Status = "all" | "new" | "learning" | "mastered" | "saved";
+type Status = "all" | "quest" | "new" | "learning" | "mastered" | "saved";
 const STATUS: [Status, string][] = [
   ["all", "全部"],
+  ["quest", "剧情词"],
   ["new", "未学"],
   ["learning", "学习中"],
   ["mastered", "已掌握"],
@@ -40,6 +42,7 @@ export function AtlasPage({
   const bookmarks = useStore((s) => s.progress.bookmarks);
   const [q, setQ] = useState(route.q ?? "");
   const [status, setStatus] = useState<Status>("all");
+  const questWordIds = useQuestWordIds(status === "quest");
   const [view, setViewState] = useState<View>(() =>
     route.view === "galaxy" || route.view === "list" || route.view === "grid"
       ? route.view
@@ -82,13 +85,14 @@ export function AtlasPage({
       if (ti >= 0 && w.topic !== ti) return false;
       if (li >= 0 && w.cefr !== li) return false;
       const c = cards[w.id];
+      if (status === "quest") return questWordIds ? questWordIds.has(w.id) : false;
       if (status === "new") return !c;
       if (status === "learning") return !!c && !isMastered(c);
       if (status === "mastered") return isMastered(c);
       if (status === "saved") return saved.has(w.id);
       return true;
     });
-  }, [atlas, q, topic, level, status, cards, bookmarks]);
+  }, [atlas, q, topic, level, status, cards, bookmarks, questWordIds]);
 
   const setFilter = (patch: Partial<Extract<Route, { page: "atlas" }>>) =>
     go({ page: "atlas", topic, level, view: route.view, ...patch }, null, true);
