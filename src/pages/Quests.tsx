@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  AudioWaveform,
   BookMarked,
   Bookmark,
   BookmarkCheck,
@@ -35,6 +36,7 @@ import {
 import { go, openWord, type Route } from "../lib/router";
 import { duck, getAudioContext } from "../lib/sound";
 import { loadQuest, loadQuestIndex } from "../quests/data";
+import { buildEarLessonFromQuestLine, type EarLesson } from "../quests/earOpener";
 import { formatRelativeTime, saveQuestProgress, useQuestProgress } from "../quests/progress";
 import { toggleSavedQuestLine, useSavedQuestLines } from "../quests/savedLines";
 import {
@@ -51,6 +53,7 @@ import { buildSession } from "../store/session";
 import { isMastered } from "../store/srs";
 import { store, toggleBookmark, useStore } from "../store/store";
 import { shareQuoteCard } from "../ui/shareQuote";
+import { EarOpener } from "../ui/EarOpener";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 
@@ -467,6 +470,7 @@ function QuestReaderView({
   const [stepSheetOpen, setStepSheetOpen] = useState(false);
   const [vocabSheetOpen, setVocabSheetOpen] = useState(false);
   const [sleepSheetOpen, setSleepSheetOpen] = useState(false);
+  const [earLesson, setEarLesson] = useState<EarLesson | null>(null);
   const savedLines = useSavedQuestLines();
   const savedLineIds = useMemo(() => new Set(savedLines.map((x) => x.lineId)), [savedLines]);
   const sleepTimer = useSleepTimer();
@@ -1251,11 +1255,12 @@ function QuestReaderView({
 
       {/* Dialogue lines stream */}
       <ol className="q-dialogue">
-        {visibleLines.map((line) => {
+        {visibleLines.map((line, lineIdx) => {
           const active = playingLineId === line.id;
           const activeNow = active && isPlaying;
           const showZh = displayMode !== "en" || !!peekedLines[line.id];
           const showEn = displayMode !== "zh";
+          const nextLine = visibleLines[lineIdx + 1] ?? null;
 
           if (line.kind === "stage" || line.kind === "narration") {
             return (
@@ -1296,6 +1301,20 @@ function QuestReaderView({
                   {line.speakerZh && line.speakerZh !== line.speakerEn && <span>({line.speakerZh})</span>}
                 </div>
                 <div className="q-line-actions">
+                  {line.audioUrl && (
+                    <button
+                      type="button"
+                      className="q-icon-mini is-ear"
+                      onClick={() => {
+                        stopPlayback();
+                        setEarLesson(buildEarLessonFromQuestLine(quest, currentStep, line, atlas.byId, nextLine));
+                      }}
+                      aria-label="进入开耳精听模式"
+                      title="开耳精听（盲听 → 波形切片 → 关字幕验证）"
+                    >
+                      <AudioWaveform size={14} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={`q-icon-mini ${savedLineIds.has(line.id) ? "is-saved" : ""}`}
@@ -1657,6 +1676,8 @@ function QuestReaderView({
           </label>
         </div>
       </Sheet>
+
+      {earLesson && <EarOpener lesson={earLesson} onClose={() => setEarLesson(null)} />}
     </div>
   );
 }

@@ -1,13 +1,17 @@
 import {
   ArrowRight,
+  AudioWaveform,
   BookOpen,
+  CheckCircle2,
   ExternalLink,
   Eye,
   Headphones,
   Keyboard,
   Lightbulb,
+  Play,
   Quote,
   RotateCcw,
+  Shuffle,
   Type,
   Volume2,
 } from "lucide-react";
@@ -21,9 +25,11 @@ import { hashSeed } from "../lib/text";
 import { clean, correctCharacterCount, practiceBatch, same, typingDelta, typingMetrics } from "../lib/typing";
 import { buildClozeRound, checkClozeAnswer, type ClozeQuestion } from "../quests/cloze";
 import { loadWordOccurrences, useQuestWordIds } from "../quests/data";
+import { CURATED_EAR_LESSONS, useEarLessonsDone, type EarLesson } from "../quests/earOpener";
 import type { WordOccurrencesMap } from "../quests/types";
 import { store, useStore } from "../store/store";
 import { AmbiencePicker } from "../ui/Ambience";
+import { EarOpener } from "../ui/EarOpener";
 import { Illustration } from "../ui/Illustration";
 import { Speak } from "../ui/Speak";
 
@@ -54,6 +60,9 @@ export function Practice() {
   const [occurrences, setOccurrences] = useState<WordOccurrencesMap | null>(null);
   const [round, setRound] = useState<{ entries: Entry[]; key: number } | null>(null);
   const [clozeRound, setClozeRound] = useState<{ questions: ClozeQuestion[]; key: number } | null>(null);
+  const [activeEarLesson, setActiveEarLesson] = useState<EarLesson | null>(null);
+  const earDone = useEarLessonsDone();
+  const earDoneSet = useMemo(() => new Set(earDone), [earDone]);
 
   useEffect(() => {
     if (mode !== "cloze" || occurrences) return;
@@ -180,6 +189,79 @@ export function Practice() {
           </p>
         </section>
       </div>
+
+      {/* Featured 90-second Ear-Opener Interactive Micro-Lessons */}
+      <section className="panel ear-studio-section" aria-label="雪笺开耳计划">
+        <div className="ear-studio-head">
+          <div>
+            <p className="eyebrow">
+              <AudioWaveform size={13} /> 雪笺开耳计划 · 90 秒原声拆解（已通关 {CURATED_EAR_LESSONS.filter((l) => earDoneSet.has(l.id)).length}/{CURATED_EAR_LESSONS.length}）
+            </p>
+            <h2 className="ear-studio-title">盲听 → 拆连读 → 关字幕回放验证</h2>
+            <p className="muted">
+              精选《原神》地道美式口语与连读原声，配真实动态声波与局部 A-B 切片复读；你也可以在「剧情」页任意一句台词上点击波形图标进入开耳模式。
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              const undone = CURATED_EAR_LESSONS.filter((l) => !earDoneSet.has(l.id));
+              const list = undone.length ? undone : CURATED_EAR_LESSONS;
+              const picked = list[Math.floor(Math.random() * list.length)];
+              setActiveEarLesson(picked);
+            }}
+          >
+            <Shuffle size={15} /> 随机来一期
+          </button>
+        </div>
+
+        <div className="ear-deck-grid">
+          {CURATED_EAR_LESSONS.map((lesson) => {
+            const completed = earDoneSet.has(lesson.id);
+            const speakers = [...new Set(lesson.tracks.map((t) => t.speakerZh || t.speakerEn))].join(" & ");
+            return (
+              <button
+                key={lesson.id}
+                type="button"
+                className={`ear-tape-card ${completed ? "is-done" : ""}`}
+                onClick={() => setActiveEarLesson(lesson)}
+              >
+                <div className="ear-tape-card-top">
+                  <span className="ear-tape-num">EP {lesson.epNum}</span>
+                  <span className="ear-tape-spk">{speakers}</span>
+                  {completed && (
+                    <span className="ear-tape-done" title="已完成">
+                      <CheckCircle2 size={14} />
+                    </span>
+                  )}
+                </div>
+                <b className="ear-tape-title">{lesson.titleZh}</b>
+                <small className="ear-tape-hook">{lesson.hookZh}</small>
+                <div className="ear-tape-foot-row">
+                  <span>{lesson.tracks.length > 1 ? "双轨对话" : "单句精拆"} · {lesson.chunks.length} 个词块</span>
+                  <span className="ear-tape-go">
+                    <Play size={12} /> 开耳
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {activeEarLesson && (
+        <EarOpener
+          lesson={activeEarLesson}
+          onClose={() => setActiveEarLesson(null)}
+          onNextLesson={() => {
+            const curIdx = CURATED_EAR_LESSONS.findIndex((l) => l.id === activeEarLesson.id);
+            if (curIdx >= 0) {
+              setActiveEarLesson(CURATED_EAR_LESSONS[(curIdx + 1) % CURATED_EAR_LESSONS.length]);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
