@@ -6312,7 +6312,7 @@ a:hover .mark-star {
   position: fixed;
   inset: 0;
   height: 100dvh;
-  z-index: 90;
+  z-index: 65;
   background:
     radial-gradient(900px 480px at 20% 0%, rgba(112, 168, 255, 0.2), transparent 68%),
     radial-gradient(760px 440px at 85% 95%, rgba(236, 114, 114, 0.16), transparent 68%),

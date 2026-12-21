@@ -172,6 +172,7 @@ export function EarOpener({
     document.documentElement.classList.add("is-locked");
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (document.querySelector(".sheet-root")) return;
         e.preventDefault();
         stopAll();
         onClose();
